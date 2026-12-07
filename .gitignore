@@ -34,3 +34,6 @@ default-prompt-inject.md
 *.asar.bak
 
 market-dist/
+
+# release 资产，由发版流程生成，不入库
+SHA256SUMS.txt
