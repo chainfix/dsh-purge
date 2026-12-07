@@ -24,13 +24,13 @@ test('Windows handoff requests manual quit without exit, kill, or relaunch', () 
     assert.equal(args[2].detached,false);assert.equal(args[2].windowsHide,true);
     child.emit('error',Error('spawn blocked'));assert.equal(readWindowsAsarHandoff(f.asar).phase,'failed');
     assert.equal(fs.readFileSync(f.asar,'utf8'),'original archive');
-  } finally {fs.rmSync(f.root,{recursive:true,force:true});}
+  } finally {fs.rmSync(f.root,{recursive:true,force:true,maxRetries:20,retryDelay:100});}
 });
 
 test('stale legacy pending marker does not suppress a new worker',()=>{
   const f=fixture();try {fs.writeFileSync(f.asar+'.rename-pending','stale');const child=new EventEmitter();child.unref=()=>{};let called=0;scheduleWindowsAsarHandoff({exe:'test.exe',asar:f.asar},{spawn:()=>{called++;return child;}});assert.equal(called,1);
   fs.writeFileSync(f.asar+'.purge-handoff.json',JSON.stringify({phase:'waiting_for_quit',pid:2147483647,updated_at:'2000-01-01'}));assert.equal(readWindowsAsarHandoff(f.asar).phase,'helper_stopped');
-  }finally{fs.rmSync(f.root,{recursive:true,force:true});}
+  }finally{fs.rmSync(f.root,{recursive:true,force:true,maxRetries:20,retryDelay:100});}
 });
 
 test('synchronous helper launch failure is recorded without changing the archive',()=>{
@@ -38,7 +38,7 @@ test('synchronous helper launch failure is recorded without changing the archive
   assert.throws(()=>scheduleWindowsAsarHandoff({exe:'test.exe',asar:f.asar},{spawn:()=>{throw Error('launch denied');}}),/launch denied/);
   assert.equal(readWindowsAsarHandoff(f.asar).phase,'failed');
   assert.equal(fs.readFileSync(f.asar,'utf8'),'original archive');
- }finally{fs.rmSync(f.root,{recursive:true,force:true});}
+ }finally{fs.rmSync(f.root,{recursive:true,force:true,maxRetries:20,retryDelay:100});}
 });
 
 test('real Windows PowerShell: wait for process, preserve archive, complete without restarting',{skip:process.platform!=='win32'},async()=>{
@@ -54,11 +54,11 @@ test('real Windows PowerShell: wait for process, preserve archive, complete with
     assert.ok(fs.existsSync(f.asar));assert.equal(holder.exitCode,null);
     holder.kill();await until(()=>readWindowsAsarHandoff(f.asar)?.phase==='complete');
     assert.equal(fs.existsSync(f.asar),false);assert.equal(fs.readFileSync(f.asar+'.purge-test.bak','utf8'),'original archive');assert.equal(stderr,'');
-  }finally {holder.kill();helper?.kill();await wait(200);fs.rmSync(f.root,{recursive:true,force:true});}
+  }finally {holder.kill();helper?.kill();await wait(200);fs.rmSync(f.root,{recursive:true,force:true,maxRetries:20,retryDelay:100});}
 });
 
 test('real Windows PowerShell: missing unpacked app fails visibly, leaves original',{skip:process.platform!=='win32'},()=>{
- const f=fixture();try{fs.rmSync(path.join(f.root,'app'),{recursive:true});const ps=path.join(f.root,'handoff.ps1');fs.writeFileSync(ps,script);const r=spawnSync(powershell,['-NoProfile','-File',ps,'-ExePath',path.join(f.root,'missing.exe'),'-AsarPath',f.asar,'-StatePath',f.asar+'.purge-handoff.json','-Token','missing'],{encoding:'utf8'});assert.equal(r.status,1);assert.equal(readWindowsAsarHandoff(f.asar).phase,'failed');assert.equal(fs.readFileSync(f.asar,'utf8'),'original archive');}finally{fs.rmSync(f.root,{recursive:true,force:true});}
+ const f=fixture();try{fs.rmSync(path.join(f.root,'app'),{recursive:true});const ps=path.join(f.root,'handoff.ps1');fs.writeFileSync(ps,script);const r=spawnSync(powershell,['-NoProfile','-File',ps,'-ExePath',path.join(f.root,'missing.exe'),'-AsarPath',f.asar,'-StatePath',f.asar+'.purge-handoff.json','-Token','missing'],{encoding:'utf8'});assert.equal(r.status,1);assert.equal(readWindowsAsarHandoff(f.asar).phase,'failed');assert.equal(fs.readFileSync(f.asar,'utf8'),'original archive');}finally{fs.rmSync(f.root,{recursive:true,force:true,maxRetries:20,retryDelay:100});}
 });
 
 test('real Windows PowerShell: missing unpacked runtime blocks handoff and retains archive',{skip:process.platform!=='win32'},()=>{
@@ -67,7 +67,7 @@ test('real Windows PowerShell: missing unpacked runtime blocks handoff and retai
   const ps=path.join(f.root,'handoff.ps1');fs.writeFileSync(ps,script);
   const r=spawnSync(powershell,['-NoProfile','-File',ps,'-ExePath',path.join(f.root,'missing.exe'),'-AsarPath',f.asar,'-StatePath',f.asar+'.purge-handoff.json','-Token','runtime'],{encoding:'utf8'});
   assert.equal(r.status,1);assert.match(readWindowsAsarHandoff(f.asar).detail,/app\/runtime is unavailable/);assert.equal(fs.readFileSync(f.asar,'utf8'),'original archive');
- }finally{fs.rmSync(f.root,{recursive:true,force:true});}
+ }finally{fs.rmSync(f.root,{recursive:true,force:true,maxRetries:20,retryDelay:100});}
 });
 
 
@@ -94,7 +94,7 @@ test('real Windows PowerShell: locked archive retries, timeout and changed archi
   fs.rmSync(state);helper=spawn(powershell,['-NoProfile','-File',ps,'-ExePath',exe,'-AsarPath',f.asar,'-StatePath',state,'-Token','changed','-TimeoutSeconds','10','-PollMilliseconds','100'],{stdio:'ignore'});
   try {await until(()=>fs.existsSync(holderReady));await until(()=>readWindowsAsarHandoff(f.asar)?.phase==='waiting_for_quit');fs.writeFileSync(f.asar,'new official archive');holder.kill();await until(()=>readWindowsAsarHandoff(f.asar)?.phase==='failed');assert.match(readWindowsAsarHandoff(f.asar).detail,/Archive changed/);assert.equal(fs.readFileSync(f.asar,'utf8'),'new official archive');}
   finally{holder.kill();}
- }finally{locker.kill();helper?.kill();await wait(300);fs.rmSync(f.root,{recursive:true,force:true});}
+ }finally{locker.kill();helper?.kill();await wait(300);fs.rmSync(f.root,{recursive:true,force:true,maxRetries:20,retryDelay:100});}
 });
 
 test('a broker PID alone cannot keep a never-acknowledged attempt pending', () => {
