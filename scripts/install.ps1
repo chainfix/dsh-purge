@@ -47,7 +47,12 @@ try {
     [void](New-Item -ItemType Directory -Path $temporary)
     $bootstrap = Join-Path $temporary 'bootstrap-install.mjs'
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    Invoke-WebRequest -UseBasicParsing -TimeoutSec 90 -Uri 'https://raw.githubusercontent.com/kingcharleslzy-ai/dsh-purge/master/scripts/bootstrap-install.mjs' -OutFile $bootstrap
+    $bootstrapUrl = 'https://raw.githubusercontent.com/chainfix/dsh-purge/master/scripts/bootstrap-install.mjs'
+    # 私有 fork 需要令牌：raw.githubusercontent.com 按仓库可见性鉴权，匿名会 404。
+    $bootstrapToken = if ($env:GITHUB_TOKEN) { $env:GITHUB_TOKEN } elseif ($env:GH_TOKEN) { $env:GH_TOKEN } else { $null }
+    $webParams = @{ UseBasicParsing = $true; TimeoutSec = 90; Uri = $bootstrapUrl; OutFile = $bootstrap }
+    if ($bootstrapToken) { $webParams.Headers = @{ Authorization = "Bearer $bootstrapToken" } }
+    Invoke-WebRequest @webParams
     $env:ELECTRON_RUN_AS_NODE = '1'
     if ($DshHome) { $env:DSH_HOME = $DshHome }
     $arguments = @($bootstrap)

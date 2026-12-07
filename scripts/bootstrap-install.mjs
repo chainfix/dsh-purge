@@ -39,12 +39,23 @@ function retryable(error) {
 
 // No shell, no curlrc, no automatic redirects, no insecure TLS. Stream into a
 // bounded buffer, including headers, so an untrusted body cannot fill disk/RAM.
+/** 私有仓库按可见性鉴权：api.github.com 与 raw.githubusercontent.com 都要令牌，
+ *  匿名一律 404。约定沿用 lib/update-http.js：只认 GITHUB_TOKEN / GH_TOKEN，
+ *  不落盘、不进日志（errorCodes 只吐错误码，签名 URL 与凭据都不会被打印）。 */
+export function releaseAuth(env = process.env) {
+  const token = String(env.GITHUB_TOKEN || env.GH_TOKEN || '').trim();
+  return token ? { authorization: `Bearer ${token}` } : {};
+}
+
 export function curlReleaseRequest(url, { timeout, limit, env = process.env } = {}) {
   trustedURL(url);
   return new Promise((resolve, reject) => {
     const executable = process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'curl.exe') : '/usr/bin/curl';
     const args = ['--disable', '--silent', '--show-error', '--globoff', '--proto', '=https', '--connect-timeout', '20', '--max-time', String(Math.max(0.001, timeout / 1000)),
       '--include', '--suppress-connect-headers', '--header', 'accept: application/vnd.github+json', '--user-agent', 'purge-community-installer', '--url', url];
+    // 私有 fork 需要令牌；公开仓库不传，保持与上游一致。
+    const auth = releaseAuth(env);
+    if (auth.authorization) args.splice(args.length - 2, 0, '--header', `authorization: ${auth.authorization}`);
     // Schannel curl does not consistently honor CURL_CA_BUNDLE implicitly.
     // Honor an explicitly provided CA file without touching the system trust store.
     if (env.CURL_CA_BUNDLE) args.splice(args.length - 2, 0, '--cacert', env.CURL_CA_BUNDLE);
@@ -92,7 +103,7 @@ export function curlReleaseRequest(url, { timeout, limit, env = process.env } = 
 }
 
 export async function downloadReleaseFile(url, limit, { request = fetch, curlRequest = curlReleaseRequest, log = console.log,
-  stage = 'release', budget = 60000, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
+  stage = 'release', budget = 60000, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), env = process.env } = {}) {
   trustedURL(url);
   const deadline = Date.now() + budget;
   const failures = [];
@@ -107,13 +118,13 @@ export async function downloadReleaseFile(url, limit, { request = fetch, curlReq
         lastHost = u.hostname;
         const timeout = transport === 'fetch' ? Math.min(20000, remaining) : remaining;
         let result;
-        if (transport === 'curl') result = await curlRequest(current, { timeout, limit });
+        if (transport === 'curl') result = await curlRequest(current, { timeout, limit, env });
         else {
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(new DOMException('Timed out', 'TimeoutError')), timeout);
           let response;
           try {
-            response = await request(current, { redirect: 'manual', signal: controller.signal, headers: { 'user-agent': 'purge-community-installer', accept: 'application/vnd.github+json' } });
+            response = await request(current, { redirect: 'manual', signal: controller.signal, headers: { 'user-agent': 'purge-community-installer', accept: 'application/vnd.github+json', ...releaseAuth(env) } });
             if (response.status < 200 || response.status >= 300) {
               result = { status: response.status, headers: response.headers };
             } else {

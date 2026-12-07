@@ -67,6 +67,15 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/purge-bootstrap.XXXXXX")
 trap 'rm -rf "$TMP"' 0
 trap 'exit 130' INT
 trap 'exit 143' TERM
-curl -fsSL --connect-timeout 20 --max-time 90 https://raw.githubusercontent.com/chainfix/dsh-purge/master/scripts/bootstrap-install.mjs -o "$TMP/bootstrap-install.mjs"
+# 私有 fork 需要令牌：raw.githubusercontent.com 按仓库可见性鉴权，匿名会 404。
+# 公开仓库不设这两个变量，走的还是原来那条命令。
+# 注意 set -eu：内层 $GH_TOKEN 也必须用 ${VAR:-} 包，否则未定义时直接报 parameter not set。
+PURGE_BOOTSTRAP_URL=https://raw.githubusercontent.com/chainfix/dsh-purge/master/scripts/bootstrap-install.mjs
+PURGE_BOOTSTRAP_TOKEN=${GITHUB_TOKEN:-${GH_TOKEN:-}}
+if [ -n "$PURGE_BOOTSTRAP_TOKEN" ]; then
+  curl -fsSL --connect-timeout 20 --max-time 90 -H "Authorization: Bearer $PURGE_BOOTSTRAP_TOKEN" "$PURGE_BOOTSTRAP_URL" -o "$TMP/bootstrap-install.mjs"
+else
+  curl -fsSL --connect-timeout 20 --max-time 90 "$PURGE_BOOTSTRAP_URL" -o "$TMP/bootstrap-install.mjs"
+fi
 if [ -n "${PURGE_VERSION:-}" ]; then set -- "--version=$PURGE_VERSION" "$@"; fi
 ELECTRON_RUN_AS_NODE=1 "$RUNTIME" "$TMP/bootstrap-install.mjs" "$@"
