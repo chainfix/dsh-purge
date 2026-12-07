@@ -38,3 +38,16 @@ test("the install manifest pins the package archive to its own release tag", asy
   assert.equal(REPOSITORY, owner, "lib/community.js 的 REPOSITORY 须与 repository.url 一致");
   assert.equal(SOURCE_REPO, owner, "lib/update-net.js 的 SOURCE_REPO 须与 repository.url 一致");
 });
+
+test("every host the manifest calls compatible is in the verified-anchors list", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  const { QUALIFIED_HOST_VERSIONS } = await import("../lib/community.js");
+  // package.json 的 dshReleases 是对外声明的兼容性，QUALIFIED_HOST_VERSIONS 是
+  // “锚点已逐条回归”的白名单。两者曾分叉：声明了 rc.5 兼容，自检却报 unverified。
+  for (const [version, label] of Object.entries(pkg.dsh.compatibility.dshReleases)) {
+    if (label === "compatible")
+      assert.ok(QUALIFIED_HOST_VERSIONS.includes(version),
+        `dshReleases 声明 ${version} compatible，但不在 QUALIFIED_HOST_VERSIONS 内`);
+  }
+});
