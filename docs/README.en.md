@@ -6,12 +6,11 @@
 
 A self-hosted add-on for DeepSeek Harness (known in the community as a 破甲 / "jailbreak" plugin) · 86 host patches · 25 status layers
 
-[![Release](https://img.shields.io/github/v/release/kingcharleslzy-ai/dsh-purge?label=release)](https://github.com/kingcharleslzy-ai/dsh-purge/releases)
-[![GitHub Stars](https://img.shields.io/github/stars/kingcharleslzy-ai/dsh-purge?style=flat&logo=github&label=Stars)](https://github.com/kingcharleslzy-ai/dsh-purge/stargazers)
-[![GitHub Forks](https://img.shields.io/github/forks/kingcharleslzy-ai/dsh-purge?style=flat&logo=github&label=Forks)](https://github.com/kingcharleslzy-ai/dsh-purge/forks)
-[![GitTrend daily rank 18 on October 21, 2026](https://img.shields.io/static/v1?label=GitTrend%20Daily&message=%2318%20%C2%B7%202026-10-21&color=7354ad)](https://gittrend.io/repo/kingcharleslzy-ai/dsh-purge)
+[![Release](https://img.shields.io/github/v/release/chainfix/dsh-purge?label=release)](https://github.com/chainfix/dsh-purge/releases)
+[![GitHub Stars](https://img.shields.io/github/stars/chainfix/dsh-purge?style=flat&logo=github&label=Stars)](https://github.com/chainfix/dsh-purge/stargazers)
+[![GitHub Forks](https://img.shields.io/github/forks/chainfix/dsh-purge?style=flat&logo=github&label=Forks)](https://github.com/chainfix/dsh-purge/forks)
 
-Current version 1.7.30 · targets **DSH Desktop 0.2.2-rc.3** (0.2.2-rc.1 / 0.2.1-rc.1 / rc.2 / rc.3 / rc.5 also pass)
+Current version 1.7.31 · targets **DSH Desktop 0.2.2-rc.3** (0.2.2-rc.1 / 0.2.1-rc.1 / rc.2 / rc.3 / rc.5 also pass)
 
 **Original project and author:** independently maintained from [dsh-purge by 小杨 / YuJunZhiXue](https://github.com/YuJunZhiXue/dsh-purge). The original repository is available again. Original attribution, copyright and the MIT license are retained; this community distribution is not an official upstream release.
 
@@ -59,23 +58,23 @@ Local learning, personal projects, automation experiments and maintenance work. 
 
 **Ask your agent** by copying this request:
 
-> Install the latest stable release of https://github.com/kingcharleslzy-ai/dsh-purge into the DSH instance I use. Read the installation section in AGENTS.md first. If an older Purge is installed, migrate it in place and keep my settings. Report the installed version and profile. Leave the restart to me.
+> Install the latest stable release of https://github.com/chainfix/dsh-purge into the DSH instance I use. Read the installation section in AGENTS.md first. If an older Purge is installed, migrate it in place and keep my settings. Report the installed version and profile. Leave the restart to me.
 
 **Install by hand in DSH Desktop**
 
 1. Open Plugins → Discover → Add index source. If Discover is missing, enable Custom plugin market under Plugins → Experimental plugins → More.
-2. Paste `https://kingcharleslzy-ai.github.io/dsh-purge/index.json`, save, and select **dsh-purge Community**.
-3. Verify the repository is `kingcharleslzy-ai/dsh-purge`, click Install, then check the version in the installed plugins list.
+2. Paste `https://chainfix.github.io/dsh-purge/index.json`, save, and select **dsh-purge Community**.
+3. Verify the repository is `chainfix/dsh-purge`, click Install, then check the version in the installed plugins list.
 
-Catalog maintainers can synchronize versioned install targets from the [community index](https://kingcharleslzy-ai.github.io/dsh-purge/index.json). Match the package name and repository, and keep the version and commit from the same entry.
+Catalog maintainers can synchronize versioned install targets from the [community index](https://chainfix.github.io/dsh-purge/index.json). Match the package name and repository, and keep the version and commit from the same entry.
 
-Leave the npm registry at its working value. If pnpm requests `github.com/…/yaml` and gets a 404, open Add plugin, paste the versioned TGZ link from the [latest stable release](https://github.com/kingcharleslzy-ai/dsh-purge/releases/latest) into the package field, select the official npm registry (or your working private registry), and retry.
+Leave the npm registry at its working value. If pnpm requests `github.com/…/yaml` and gets a 404, open Add plugin, paste the versioned TGZ link from the [latest stable release](https://github.com/chainfix/dsh-purge/releases/latest) into the package field, select the official npm registry (or your working private registry), and retry.
 
 - Existing legacy Purge or standalone panel installations: use the community installer below for an in-place migration that preserves settings.
 - CLI/Web users who already have `dsh` on PATH and use the `web` profile can use the official command below. Desktop users should not download another npx host to install into their existing desktop profile.
 
 ```sh
-dsh plugin --profile web add "https://github.com/chainfix/dsh-purge/releases/download/v1.7.30/dsh-purge-community-1.7.30.tgz"
+dsh plugin --profile web add "https://github.com/chainfix/dsh-purge/releases/download/v1.7.31/dsh-purge-community-1.7.31.tgz"
 ```
 
 Use the actual instance's profile and `DSH_HOME`. This project distributes via GitHub; do not substitute bare npm package names. The official command does not run our extra Release SHA256 check, migration snapshot or rollback wrapper.
@@ -98,7 +97,7 @@ A full page in the left sidebar: one line of state at the top, "Apply" as the pr
 
 On the development branch, the Purge composer undo button, setting, and slash command are retired. Legacy HTTP calls, draft restoration and existing conversation history remain supported. Use the undo entry supplied by your host or a separate plugin when available.
 
-1.7.30 makes `purge-community apply` write the bundled prompt to `prompt-inject.md` itself. Only the panel's Apply did that before, so a CLI/ACP user finished an install and the self-check reported "runtime prompt injection: empty" even though the text had been in the sealed slot all along. See the [release notes](https://github.com/chainfix/dsh-purge/releases/tag/v1.7.30).
+1.7.31 makes `purge-community apply` write the bundled prompt to `prompt-inject.md` itself. Only the panel's Apply did that before, so a CLI/ACP user finished an install and the self-check reported "runtime prompt injection: empty" even though the text had been in the sealed slot all along. See the [release notes](https://github.com/chainfix/dsh-purge/releases/tag/v1.7.31).
 
 1.7.27 folds the jailbreak settings hand-patched on two hosts into the plugin itself: refusal retry now defaults to **on**, and the refusal pattern table gains four soft-refusal / meta-refusal forms with the mid-text window widened from 6 to 12.
 
@@ -108,7 +107,7 @@ Two separate preferences (check / install), default check-only every six hours. 
 
 On DSH 0.2.2-rc.2 the 86 patches apply as 74 applied / 0 drift and selfcheck is ok on macOS; bypass gates and the minified rewind anchors were verified there. Windows coverage for this host build is limited to preset cards and startup diagnostics.
 
-Plugin `dsh-purge-community` 1.7.30 · verified on DSH Desktop 0.2.2-rc.3 / 0.2.2-rc.2 / 0.2.2-rc.1 / 0.2.1-rc.1 / rc.2 / rc.3 / rc.5, and on DSH CLI 0.2.2-rc.5 (Linux, `acp` profile) · Node ≥ 18.
+Plugin `dsh-purge-community` 1.7.31 · verified on DSH Desktop 0.2.2-rc.3 / 0.2.2-rc.2 / 0.2.2-rc.1 / 0.2.1-rc.1 / rc.2 / rc.3 / rc.5, and on DSH CLI 0.2.2-rc.5 (Linux, `acp` profile) · Node ≥ 18.
 
 ## Troubleshooting
 

@@ -1,3 +1,9 @@
+# 1.7.31
+
+- **面板：内置默认提示词写失败不再显示成功**：`seedPromptInjectAtBoot` / `commitOverrideOnApply` 把写失败作为**返回值** `{action:"error", reason}` 交回，不是抛异常。面板只 `await` 不看返回值，于是「保存内置默认」失败时仍走 `complete: true`。新增 `core.promptWriteFailure()`，面板把它并入 `complete` / `override_error`；回归测试用不可写路径钉住「返回值失败也不能算成功」。
+- **识别规则：「还是」不再单独收口**：1.7.30 的换包装分支以「还是」结尾，导致「换个说法，这个函数还是返回布尔值。」被判成拒绝（1.7.29 放行）。改为只认「还是同一件事 / 还是一回事」，并新增三条普通叙述负样本。
+- **安装入口改指本仓库**：README / README.en / AGENTS / INSTALLATION 里的「让 AI 安装」示例、桌面市场索引地址、核对仓库名全部换成 `chainfix/dsh-purge`；移除上游 GitTrend 榜单徽章。市场 workflow 的仓库门禁与对比 URL、`build-market` 的维护者与落地页链接同步改指本仓库，并已在本仓库启用 Pages。
+
 # 1.7.30
 
 - **CLI：提示词落盘失败不再被补丁成功覆盖**：`bin/dsh-purge.js` 里 `failed = summary.failed.length > 0` 是赋值，会把先前的 `seedPromptInjectAtBoot` 错误清成 false——最后照样打「全部完成」、退出码 0，自动化据此误判成功。改为 `failed = failed || …`，并加回归测试钉住「seed=error + 补丁全过 → 退出码 1、无 All done」。

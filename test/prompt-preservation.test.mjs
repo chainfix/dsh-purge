@@ -61,3 +61,17 @@ test('unreadable prompt is an error, never an empty/default candidate',async t=>
   await assert.rejects(core.installOverride(home));
   assert.equal(fs.readFileSync(path.join(file,'sentinel'),'utf8'),'KEEP');
 });
+
+test('返回值里的落盘失败会被识别，调用方不能当成功',async t=>{
+  const home=fixture(t),file=core.findOverrideFile(home);
+  // 让 prompt-inject.md 成为一个不可写的目录：syncPromptInjectOnDiskSync 走 error 返回值。
+  fs.mkdirSync(file);fs.writeFileSync(path.join(file,'sentinel'),'KEEP');
+  const seeded=core.seedPromptInjectAtBoot(home);
+  assert.equal(seeded.action,'error');
+  const committed=await core.commitOverrideOnApply(home,'');
+  assert.equal(committed.action,'error');
+  assert.ok(core.promptWriteFailure(committed).length>0);
+  assert.equal(core.promptWriteFailure(seeded),String(seeded.reason));
+  for(const ok of [{action:'seed_default'},{action:'saved_user'},null,undefined,'error'])
+    assert.equal(core.promptWriteFailure(ok),'');
+});
