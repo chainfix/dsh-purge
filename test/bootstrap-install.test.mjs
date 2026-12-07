@@ -50,6 +50,29 @@ test('bad checksums, HTTP failure and untrusted redirects stop before any extrac
  await assert.rejects(bootstrapInstall({...f,version,request,download:{sleep:async()=>{},curlRequest:async()=>{throw Object.assign(Error("offline"),{code:"CURL_UNAVAILABLE"});}},run:()=>assert.fail(),log:()=>{}}));
  }
 });
+test('a token switches release downloads to the API asset endpoint',async t=>{
+ const f=fixture(t),seen=[];
+ const request=async(url,init)=>{
+  seen.push({url,accept:init.headers.accept,auth:init.headers.authorization});
+  const body=/\/releases\/(latest|tags\/)/.test(url)
+   ? JSON.stringify({tag_name:'v'+version,assets:[{name:filename,id:111},{name:'SHA256SUMS.txt',id:222}]})
+   : url.endsWith('/assets/111') ? f.bytes
+   : url.endsWith('/assets/222') ? `${f.sum}  ${filename}\n`
+   : url.endsWith('.tgz') ? f.bytes : `${f.sum}  ${filename}\n`;
+  return new Response(body);
+ };
+ const previous=process.env.GITHUB_TOKEN;
+ process.env.GITHUB_TOKEN='secret-token';
+ try{await bootstrapInstall({...f,request,version,log:()=>{}});}
+ finally{if(previous===undefined)delete process.env.GITHUB_TOKEN;else process.env.GITHUB_TOKEN=previous;}
+ // github.com/.../releases/download 在私有仓库上要会话而不是 Bearer，所以有令牌时必须绕开它。
+ assert(!seen.some(r=>r.url.includes('/releases/download/')),'session-only download URL used despite a token');
+ const asset=seen.find(r=>r.url.includes('/releases/assets/111'));
+ assert(asset,'archive did not come from the API asset endpoint');
+ assert.equal(asset.accept,'application/octet-stream','the asset endpoint needs octet-stream, not the JSON media type');
+ assert.equal(asset.auth,'Bearer secret-token');
+ assert(seen.some(r=>r.url.includes('/releases/assets/222')),'SHA256SUMS also came from the API');
+});
 test('runtime discovery stays in selected Desktop, sealed/unsealed, macOS and Windows shapes',t=>{
  const f=fixture(t);
  const exe=path.join(f.tmp,'DeepSeek Harness.exe'),cli=path.join(f.tmp,'resources/app.asar/dsh/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js');

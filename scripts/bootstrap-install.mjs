@@ -47,12 +47,14 @@ export function releaseAuth(env = process.env) {
   return token ? { authorization: `Bearer ${token}` } : {};
 }
 
-export function curlReleaseRequest(url, { timeout, limit, env = process.env } = {}) {
+export function curlReleaseRequest(url, { timeout, limit, env = process.env, accept = 'application/vnd.github+json' } = {}) {
   trustedURL(url);
   return new Promise((resolve, reject) => {
     const executable = process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'curl.exe') : '/usr/bin/curl';
+    // API 资产端点要靠 Accept: application/octet-stream 才回字节，
+    // vnd.github+json 在同一 URL 上回的是资产元数据 JSON。
     const args = ['--disable', '--silent', '--show-error', '--globoff', '--proto', '=https', '--connect-timeout', '20', '--max-time', String(Math.max(0.001, timeout / 1000)),
-      '--include', '--suppress-connect-headers', '--header', 'accept: application/vnd.github+json', '--user-agent', 'purge-community-installer', '--url', url];
+      '--include', '--suppress-connect-headers', '--header', `accept: ${accept}`, '--user-agent', 'purge-community-installer', '--url', url];
     // 私有 fork 需要令牌；公开仓库不传，保持与上游一致。
     const auth = releaseAuth(env);
     if (auth.authorization) args.splice(args.length - 2, 0, '--header', `authorization: ${auth.authorization}`);
@@ -103,7 +105,8 @@ export function curlReleaseRequest(url, { timeout, limit, env = process.env } = 
 }
 
 export async function downloadReleaseFile(url, limit, { request = fetch, curlRequest = curlReleaseRequest, log = console.log,
-  stage = 'release', budget = 60000, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), env = process.env } = {}) {
+  stage = 'release', budget = 60000, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), env = process.env,
+  accept = 'application/vnd.github+json' } = {}) {
   trustedURL(url);
   const deadline = Date.now() + budget;
   const failures = [];
@@ -118,13 +121,13 @@ export async function downloadReleaseFile(url, limit, { request = fetch, curlReq
         lastHost = u.hostname;
         const timeout = transport === 'fetch' ? Math.min(20000, remaining) : remaining;
         let result;
-        if (transport === 'curl') result = await curlRequest(current, { timeout, limit, env });
+        if (transport === 'curl') result = await curlRequest(current, { timeout, limit, env, accept });
         else {
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(new DOMException('Timed out', 'TimeoutError')), timeout);
           let response;
           try {
-            response = await request(current, { redirect: 'manual', signal: controller.signal, headers: { 'user-agent': 'purge-community-installer', accept: 'application/vnd.github+json', ...releaseAuth(env) } });
+            response = await request(current, { redirect: 'manual', signal: controller.signal, headers: { 'user-agent': 'purge-community-installer', accept, ...releaseAuth(env) } });
             if (response.status < 200 || response.status >= 300) {
               result = { status: response.status, headers: response.headers };
             } else {
@@ -359,18 +362,35 @@ export async function bootstrapInstall(options = {}) {
   if (local && (!options.archiveFile || !/^[a-f0-9]{64}$/i.test(options.sha256 || ""))) throw Error("Local install requires --archive and a 64-character --sha256");
   let version = options.version || (local ? /^dsh-purge-community-(\d+\.\d+\.\d+)\.tgz$/.exec(path.basename(options.archiveFile))?.[1] : undefined);
   if (local && !version) throw Error("Specify --version for this local archive");
+  let release = null;
   if (!version) {
-    const release = JSON.parse((await downloadReleaseFile(`https://api.github.com/repos/${repo}/releases/latest`, 1024 * 1024, { ...download, request, log, stage: "metadata" })).toString("utf8"));
+    release = JSON.parse((await downloadReleaseFile(`https://api.github.com/repos/${repo}/releases/latest`, 1024 * 1024, { ...download, request, log, stage: "metadata" })).toString("utf8"));
     if (release.draft || release.prerelease) throw Error("Latest release is not stable");
     version = String(release.tag_name || "").replace(/^v/, "");
   }
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error("Invalid release version");
   const filename = `dsh-purge-community-${version}.tgz`;
   const base = `https://github.com/${repo}/releases/download/v${version}`;
+  // 私有仓库按可见性鉴权，而 github.com/.../releases/download 要的是浏览器会话：
+  // 带 Bearer 头实测也是 404，且连重定向都没有。只有 API 资产端点认令牌，
+  // 所以有令牌时改走 releases/assets/<id>（Accept: application/octet-stream，
+  // 302 落在已信任的 release-assets.githubusercontent.com 上）。
+  // 无令牌时保持上游的公开下载链接，不为公开仓库多花一次请求。
+  const viaApi = Object.keys(releaseAuth()).length > 0;
+  const assetUrl = async (name) => {
+    if (!viaApi) return `${base}/${name}`;
+    const meta = release || JSON.parse((await downloadReleaseFile(
+      `https://api.github.com/repos/${repo}/releases/tags/v${version}`, 1024 * 1024,
+      { ...download, request, log, stage: "metadata" })).toString("utf8"));
+    const asset = (meta.assets || []).find(item => item.name === name);
+    if (!asset) throw Error(`Release asset not found: ${name}`);
+    return `https://api.github.com/repos/${repo}/releases/assets/${asset.id}`;
+  };
+  const assetOptions = viaApi ? { accept: "application/octet-stream" } : {};
   log(`${local ? "Verifying local" : "Downloading"} Purge Community ${version}...`);
   if (local && fs.statSync(options.archiveFile).size > 50 * 1024 * 1024) throw Error("Release file too large");
-  const archive = local ? fs.readFileSync(options.archiveFile) : await downloadReleaseFile(`${base}/${filename}`, 50 * 1024 * 1024, { ...download, request, log, stage: "archive", budget: archiveDownloadBudget() });
-  const sums = local ? `${options.sha256}  ${filename}\n` : (await downloadReleaseFile(`${base}/SHA256SUMS.txt`, 64 * 1024, { ...download, request, log, stage: "checksum" })).toString("utf8");
+  const archive = local ? fs.readFileSync(options.archiveFile) : await downloadReleaseFile(await assetUrl(filename), 50 * 1024 * 1024, { ...download, ...assetOptions, request, log, stage: "archive", budget: archiveDownloadBudget() });
+  const sums = local ? `${options.sha256}  ${filename}\n` : (await downloadReleaseFile(await assetUrl("SHA256SUMS.txt"), 64 * 1024, { ...download, ...assetOptions, request, log, stage: "checksum" })).toString("utf8");
   verifyChecksum(archive, sums, filename);
   if (dryRun) { log("SHA256 verified; dry run, nothing installed."); return { version, dryRun: true }; }
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "purge-installer-"));
