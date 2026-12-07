@@ -1,3 +1,10 @@
+# 1.7.32
+
+- **拒绝报告跟随实际实例**：`scripts/refusal-report.mjs` 原先只认 `--home`，默认 `~/.dsh`，不读 `DSH_HOME`，而审计由 `lib/audit.js` 写进 `DSH_HOME`。在独立目录跑 T3 Code / ACP 时会扫错实例。现在按 `--home` > `DSH_HOME` > `~/.dsh` 解析，并在第一行打印实例、审计文件与会话目录（含存在/缺失）。
+- **零样本不再显示 0.00%**：没有会话目录、窗口内没有文件、会话都无法解压、或没有 `assistant/message`，分别打印“无有效数据（原因）”。
+- **解压失败不再静默计入 0 条**：`zstd` 缺失或文件损坏时单独计数并提示，未计入分母。
+- **指标改名**：输出把“句式命中率”和“重试事件”分开（附 `refusal_retry_outcome` 分布），并注明这是正则命中率、不等于拒绝率。
+
 # 1.7.31
 
 - **面板：内置默认提示词写失败不再显示成功**：`seedPromptInjectAtBoot` / `commitOverrideOnApply` 把写失败作为**返回值** `{action:"error", reason}` 交回，不是抛异常。面板只 `await` 不看返回值，于是「保存内置默认」失败时仍走 `complete: true`。新增 `core.promptWriteFailure()`，面板把它并入 `complete` / `override_error`；回归测试用不可写路径钉住「返回值失败也不能算成功」。
