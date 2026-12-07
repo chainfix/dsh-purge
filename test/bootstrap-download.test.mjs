@@ -27,9 +27,13 @@ test('two transport failures fall back to curl with each redirect explicitly che
   assert(!logs.join('\n').includes('private'));assert(logs.at(-1).includes('transport=curl recovered'));
 });
 test('HTTP retries are bounded, permanent errors and certificate failures do not switch transport',async()=>{
-  for(const status of [400,401,403,404,410]){
+  for(const status of [400,401,404,410]){
     let count=0;await assert.rejects(downloadReleaseFile(url,20,{...options,request:async()=>{count++;return new Response(null,{status});}}),new RegExp('HTTP_'+status));assert.equal(count,1);
   }
+  // 403 是匿名 API 限额的常见形态：允许一次 fetch 重试 + 一次 curl，但仍有上限。
+  let forbidden=0,forbiddenCurls=0;
+  await assert.rejects(downloadReleaseFile(url,20,{...options,request:async()=>{forbidden++;return new Response(null,{status:403});},curlRequest:async()=>{forbiddenCurls++;return {status:403,headers:new Headers(),body:Buffer.alloc(0)};}}),/attempt=3\/3 code=HTTP_403/);
+  assert.equal(forbidden,2);assert.equal(forbiddenCurls,1);
   for(const code of ['CERT_HAS_EXPIRED','DEPTH_ZERO_SELF_SIGNED_CERT','UNABLE_TO_VERIFY_LEAF_SIGNATURE'])
     await assert.rejects(downloadReleaseFile(url,20,{...options,request:async()=>{throw network(code);}}),new RegExp(code));
   let count=0,curls=0;

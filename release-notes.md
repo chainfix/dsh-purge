@@ -1,3 +1,9 @@
+# 1.7.29
+
+- **最新版解析改走 `releases.atom`**：`scripts/bootstrap-install.mjs` 先读 `github.com/<repo>/releases.atom`，只有解析不到才退回 `api.github.com/.../releases/latest`。GitHub Actions 的 macOS runner 对匿名 API 直接回 403（不是 429），旧路径在 `stage=metadata code=HTTP_403` 就终止，整条安装验收挂掉；atom 不走 API 限额，实测两个 tag 都能拿到。
+- **403 允许重试与 curl 回退**：`retryStatus` 加入 403，匿名限额时还有一次 fetch 重试和系统 curl 通道，不再第一次就判死。
+- 本版包含 1.7.28 的全部内容（CLI `apply` 落盘提示词、上游旧包身份放行、验收脚本取 latest、面板格式与 bundle 对齐），见下节。
+
 # 1.7.28
 
 - **CLI 的 `apply` 真的把提示词落盘**：`bin/dsh-purge.js` 在 `--apply` 里先 `seedPromptInjectAtBoot`，再走 `resolveInjectText` / `setInjectOverride`。此前只有 `installOverride` 和面板路由会落盘，CLI 只在内存里设覆盖，而 `selfcheck` 读磁盘，于是在全新 home 上装完就报「运行时提示词注入 empty」——内容其实一直在 `lib/asset-table.js` 的 AES-256-GCM 密封槽里，解出来 25128 字节，与面板写出的那份逐字节相同。收尾提示现在按 `seed_default` / `refresh_default` / `keep` 分岔，不再一律打「使用已有提示词文件」。

@@ -22,7 +22,8 @@ function fixture(t, repoUrl = MANIFEST_REPO_URL){
  fs.writeFileSync(path.join(pack,'package/bin/community.js'),`require('node:fs').writeFileSync(process.env.DSH_HOME+'/called.json',JSON.stringify({args:process.argv.slice(2),env:process.env.DSH_PROFILE,cli:process.env.PURGE_DSH_CLI}));`);
  const file=path.join(tmp,filename);const tar=process.platform==='win32'?path.join(process.env.SystemRoot,'System32/tar.exe'):'tar';execFileSync(tar,['-czf',filename,'-C','pack','package'],{cwd:tmp});const bytes=fs.readFileSync(file);
  const sum=createHash('sha256').update(bytes).digest('hex');
- const request=async url=>new Response(url.includes('releases/latest')?JSON.stringify({tag_name:'v'+version}):url.endsWith('.tgz')?bytes:`${sum}  ${filename}\n${sum}  dsh-purge-community.tgz\n`);
+ const atom=`<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom"><entry><id>tag:github.com,2008:Repository/1/v${version}</id><link rel="alternate" type="text/html" href="https://github.com/chainfix/dsh-purge/releases/tag/v${version}"/></entry></feed>`;
+ const request=async url=>new Response(url.includes('releases.atom')?atom:url.includes('releases/latest')?JSON.stringify({tag_name:'v'+version}):url.endsWith('.tgz')?bytes:`${sum}  ${filename}\n${sum}  dsh-purge-community.tgz\n`);
  return {tmp,home,profileDir:profile,bytes,sum,request,cli:path.join(tmp,'fake-cli.js')};
 }
 test('checksum validates only downloaded filename, rejects mismatch and duplicates',()=>{
@@ -113,4 +114,12 @@ test('上游历史包的署名仍被接受，陌生仓库仍被拒绝',async t=>
  assert.equal(ok.installed,true);
  const foreign=fixture(t,'git+https://github.com/evil/dsh-purge.git');
  await assert.rejects(bootstrapInstall({...foreign,version,log:()=>{}}),/identity mismatch/);
+});
+
+test('最新版优先从 releases.atom 解析，匿名 API 限额不再挡住安装',async t=>{
+ const f=fixture(t),seen=[];
+ const request=async url=>{seen.push(url);return url.includes('api.github.com')?new Response('',{status:403}):f.request(url);};
+ const result=await bootstrapInstall({...f,request,dryRun:true,log:()=>{}});
+ assert.equal(result.version,version);
+ assert(!seen.some(url=>url.includes('api.github.com')),'atom 解析成功时不应再请求 api.github.com');
 });

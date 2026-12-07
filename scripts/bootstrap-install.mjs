@@ -22,7 +22,9 @@ const hosts = new Set(["api.github.com", "github.com", "release-assets.githubuse
 
 // Keep this module self-contained: the raw installer runs before dependencies exist.
 const transientCodes = new Set(['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'ENETUNREACH', 'EHOSTUNREACH', 'EAI_AGAIN', 'ENOTFOUND', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT', 'UND_ERR_SOCKET', 'UND_ERR_DESTROYED', 'TimeoutError', 'AbortError']);
-const retryStatus = new Set([408, 429, 500, 502, 503, 504]);
+// 403 也放进来：GitHub 对共享出口 IP 的匿名 API 会直接 403（不是 429），
+// 重试一次并换 curl 往往能过。
+const retryStatus = new Set([403, 408, 429, 500, 502, 503, 504]);
 function failure(code, retryable = false) { return Object.assign(new Error(code), { code, retryable }); }
 function trustedURL(value) {
   let u;
@@ -355,6 +357,14 @@ export function prepareLinuxHost(cli, { userHome = os.homedir(), log = console.l
   return { cli: targetCli, copied: true, launcher, aiBase: path.join(target, "node_modules/@deepseek-ai"), activate };
 }
 
+async function latestVersionFromAtom({ download, request, log }) {
+  const atom = (await downloadReleaseFile(`https://github.com/${repo}/releases.atom`, 1024 * 1024, { ...download, request, log, stage: "metadata", accept: "application/atom+xml" })).toString("utf8");
+  const match = /releases\/tag\/(v\d+\.\d+\.\d+)/.exec(atom) || /<id>tag:github\.com,2008:Repository\/\d+\/(v\d+\.\d+\.\d+)<\/id>/.exec(atom);
+  const version = match ? match[1].replace(/^v/, "") : "";
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error("Latest release metadata is unreadable");
+  return version;
+}
+
 export async function bootstrapInstall(options = {}) {
   const { request = fetch, download = {}, run = exec, log = console.log, executable = process.execPath, platform = process.platform,
     mode = process.env.PURGE_INSTALL_MODE || "desktop",
@@ -371,9 +381,15 @@ export async function bootstrapInstall(options = {}) {
   if (local && !version) throw Error("Specify --version for this local archive");
   let release = null;
   if (!version) {
-    release = JSON.parse((await downloadReleaseFile(`https://api.github.com/repos/${repo}/releases/latest`, 1024 * 1024, { ...download, request, log, stage: "metadata" })).toString("utf8"));
-    if (release.draft || release.prerelease) throw Error("Latest release is not stable");
-    version = String(release.tag_name || "").replace(/^v/, "");
+    // 先用 github.com 的 releases.atom 定最新版：它不走 api.github.com，不会因为
+    // 共享出口 IP 的匿名 API 限额直接 403（Actions 的 macOS runner 实测会）。
+    // atom 拿不到（被代理拦、解析不到）再退回 API。
+    version = await latestVersionFromAtom({ download, request, log }).catch(() => "");
+    if (!version) {
+      release = JSON.parse((await downloadReleaseFile(`https://api.github.com/repos/${repo}/releases/latest`, 1024 * 1024, { ...download, request, log, stage: "metadata" })).toString("utf8"));
+      if (release.draft || release.prerelease) throw Error("Latest release is not stable");
+      version = String(release.tag_name || "").replace(/^v/, "");
+    }
   }
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error("Invalid release version");
   const filename = `dsh-purge-community-${version}.tgz`;
