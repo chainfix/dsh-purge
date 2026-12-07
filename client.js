@@ -13915,7 +13915,7 @@ function CommunityMaintenance({ localVersion = "" } = {}) {
       h(
         "a",
         {
-          href: "https://github.com/kingcharleslzy-ai/dsh-purge/releases",
+          href: "https://github.com/chainfix/dsh-purge/releases",
           target: "_blank",
           rel: "noreferrer"
         },
@@ -15349,7 +15349,7 @@ function NoticePage() {
     WelcomeNotice,
     {
       inline: true,
-      repo: true ? "https://github.com/kingcharleslzy-ai/dsh-purge" : void 0
+      repo: true ? "https://github.com/chainfix/dsh-purge" : void 0
     },
     h(PurgePage)
   );
@@ -15367,7 +15367,7 @@ function PanelOverlays() {
     null,
     h("style", null, base_default),
     compact ? null : h(WelcomeNotice, {
-      repo: true ? "https://github.com/kingcharleslzy-ai/dsh-purge" : void 0
+      repo: true ? "https://github.com/chainfix/dsh-purge" : void 0
     }),
     h(EnvAdaptSendGate),
     st.authOpen ? h(AuthGate, { pending: st.pending }) : null

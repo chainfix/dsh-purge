@@ -30,4 +30,11 @@ test("the install manifest pins the package archive to its own release tag", asy
   assert.equal(pkg.dsh.install.tarball,
     `https://github.com/${owner}/releases/download/v${pkg.version}/${pkg.name}-${pkg.version}.tgz`);
   assert.equal(pkg.dsh.install.git, `https://github.com/${owner}.git`);
+  // 发布源常量必须与 manifest 一致：lib/community.js 的 REPOSITORY 参与 migrate 的包身份
+  // 校验，lib/update-net.js 的 SOURCE_REPO 是自动更新通道。两者曾各自硬编码 owner 而分叉，
+  // 导致真实安装报“安装包身份与发行版本不一致”（dry-run 却通过，因为校验在 migrate 里）。
+  const { REPOSITORY } = await import("../lib/community.js");
+  const { SOURCE_REPO } = await import("../lib/update-net.js");
+  assert.equal(REPOSITORY, owner, "lib/community.js 的 REPOSITORY 须与 repository.url 一致");
+  assert.equal(SOURCE_REPO, owner, "lib/update-net.js 的 SOURCE_REPO 须与 repository.url 一致");
 });
