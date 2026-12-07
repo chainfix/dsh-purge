@@ -6,14 +6,18 @@ import { bootstrapInstall } from './bootstrap-install.mjs';
 const home=fs.mkdtempSync(path.join(os.tmpdir(),'purge-download-acceptance-'));
 const profile=path.join(home,'profiles/desktop');fs.mkdirSync(profile,{recursive:true});
 fs.writeFileSync(path.join(profile,'package.json'),'{}');fs.writeFileSync(path.join(profile,'cordis.patch.yml'),'PRIVATE SETTINGS SENTINEL');
-const version=process.argv[2]||'1.6.38';
+// 版本默认取本仓库 Releases 的 latest：写死某个历史版本（原为 1.6.38）会在 fork 上
+// 直接 404，验收跑不起来；取 latest 同时验证了「别人装到的就是当前发行」。
+const requestedVersion=process.argv[2];
+let version=requestedVersion;
 try {
   for(const fallback of [false,true]) {
     const logs=[];
-    const result=await bootstrapInstall({home,cli:process.execPath,version,dryRun:true,
+    const result=await bootstrapInstall({home,profile:'desktop',cli:process.execPath,...(requestedVersion?{version:requestedVersion}:{}),dryRun:true,
       ...(fallback?{request:async()=>{throw Object.assign(new TypeError('injected fetch-only network failure'),{code:'ENETUNREACH'});}}:{}),
       log:message=>{logs.push(message);console.log(message);},run:async()=>assert.fail('dry run must not invoke installation'),
     });
+    version??=result.version;
     assert.equal(result.version,version);assert.equal(result.dryRun,true);
     if(fallback) {
       assert(logs.some(x=>x.includes('stage=archive transport=curl recovered')));

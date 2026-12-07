@@ -1,3 +1,12 @@
+# 1.7.28
+
+- **CLI 的 `apply` 真的把提示词落盘**：`bin/dsh-purge.js` 在 `--apply` 里先 `seedPromptInjectAtBoot`，再走 `resolveInjectText` / `setInjectOverride`。此前只有 `installOverride` 和面板路由会落盘，CLI 只在内存里设覆盖，而 `selfcheck` 读磁盘，于是在全新 home 上装完就报「运行时提示词注入 empty」——内容其实一直在 `lib/asset-table.js` 的 AES-256-GCM 密封槽里，解出来 25128 字节，与面板写出的那份逐字节相同。收尾提示现在按 `seed_default` / `refresh_default` / `keep` 分岔，不再一律打「使用已有提示词文件」。
+- **「未确认权限」提示改成可照抄的**：点名位置（profile 的 `cordis.patch.yml`）、键名（`id: permission` + `config`）与字面量要求，并指到 compatibility.md §5。之前只说「在运行中的面板重测」，而 CLI/ACP profile 没有面板。
+- **安装完成提示补 CLI 路径**：`lib/community.js` 的 note 说明没有面板时用 `purge-community apply` 做同一件事。
+- **从上游迁过来不再被身份校验挡掉**：`validateArchive` 与 bootstrap 安装器改为按来源谱系校验，`kingcharleslzy-ai/dsh-purge` 署名的 1.7.26 及更早 tgz（升级基线、回滚目标）直接放行；下载仍只走本仓库，陌生仓库照旧拒绝。此前只认本仓库，凡是先从上游装过的人，升级/回滚都会撞「安装包身份与发行版本不一致」。
+- **发版验收不再写死 1.6.38**：`check-bootstrap-download-runtime.mjs` 默认取本仓库 Releases 的 latest，fork 上不会再因为缺历史资产 404，同时验证「别人装到的就是当前发行」。
+- **测试与格式对齐 CI**：`packages/purge-panel/src/entry.js` 恢复 Prettier 格式并重建两个 bundle；bootstrap 两个测试文件先清掉 `DSH_PROFILE` / `DSH_HOME` 等宿主变量，真机上跑不再把「用户 profile 未初始化」误判成插件失败。
+
 # 1.7.27
 
 - **拒绝重试默认开**：`TUNING_DEFAULTS.refusalRetry` 由 `false` 改 `true`。两个子臂（`refusalDecompose` / `refusalSeed`）一直默认开，而挂载它们的重试本体一直默认关，新装用户拿到的是两条永远走不到的臂，`audit.jsonl` 里 `refusal_retry` 恒为 0 条。关掉仍用 `purge-community retry off`，显式 `false` 优先于默认值，旧配置不被盖掉。

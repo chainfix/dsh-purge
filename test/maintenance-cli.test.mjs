@@ -9,9 +9,11 @@ const cli=pathToFileURL(path.resolve('bin/dsh-purge.js')).href;
 const core=pathToFileURL(path.resolve('lib/core.js')).href;
 function run(mode, report=[], shim='missing', errors=[], flash=true) {
  const code=`import {main} from ${JSON.stringify(cli)};import {summarizeApplyReport} from ${JSON.stringify(core)};
- const state={ai_base:'/fixture',files:{},patch_status:{},shim_dir:'/fixture/bin'};
+ const state={ai_base:'/fixture',dsh_home:'/fixture',files:{},patch_status:{},shim_dir:'/fixture/bin'};
  await main([${JSON.stringify(mode)}],{rules:{resolveInjectText:()=>({text:'ordinary test'})},core:{
  gatherState:async()=>state,applyPatchesAllHosts:async()=>({hosts:[{aiBase:'/fixture'}],report:${JSON.stringify(report)}}),summarizeApplyReport,
+ // --apply 会把加密槽落盘成 prompt-inject.md（与面板的 commitOverrideOnApply 同语义），假 core 也要给这个方法。
+ seedPromptInjectAtBoot:()=>({action:'seed_default',path:'/fixture/prompt-inject.md',reason:'seed_default'}),
  silenceCmdFlash:()=>({ok:${flash}}),patchShim:async()=>({dsh:${JSON.stringify(shim)}}),
  revertAllHosts:async()=>({reverted:[],errors:${JSON.stringify(errors)}}),revertShim:async()=>({dsh:${JSON.stringify(shim)}})}});`;
  return spawnSync(process.execPath,['--input-type=module','-e',code],{encoding:'utf8',env:{...process.env,ELECTRON_RUN_AS_NODE:'1'}});

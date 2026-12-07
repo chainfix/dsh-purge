@@ -1,6 +1,6 @@
 # 安装、升级与故障排查
 
-当前版本 **1.7.27**。面向用户与协助安装的 Agent。支持的安装器环境：Linux CLI/Web；macOS Desktop；Windows 11 的 PowerShell 5.1/7。完整 Windows 宿主补丁及界面验收与安装器测试分开，不能因安装通过就宣称全部功能正常。
+当前版本 **1.7.28**。面向用户与协助安装的 Agent。支持的安装器环境：Linux CLI/Web；macOS Desktop；Windows 11 的 PowerShell 5.1/7。完整 Windows 宿主补丁及界面验收与安装器测试分开，不能因安装通过就宣称全部功能正常。
 
 ## 安装前
 
@@ -97,6 +97,30 @@ macOS 默认要求 `/Applications/DeepSeek Harness.app`。自定义安装位置�
 安装本分支未发布的代码时，先打包，再使用 `--archive=/绝对路径/包.tgz --sha256=预期摘要`。本地包也验证包名、版本和仓库身份；依赖安装仍需要网络或缓存。完整命令见 [README 的 Linux 安装入口](../README.md#linux--cli--web)。
 
 系统 npm 目录不可写时，安装器保留原安装，将完整宿主复制到用户目录，插件迁移成功后才创建或切换 `~/.local/bin/dsh`。迁移失败保留原入口；未激活副本供重试复用。入口被并发修改则停止，不覆盖用户命令。退出旧服务、用该入口启动后再应用补丁；网页刷新不会切换入口。已有无关启动器不覆盖，dry run 不复制宿主；不修改 `/usr` 权限。更新系统 DSH 后，需显式选择新的系统 CLI 重新运行安装器以建立新副本。
+
+## 装完之后的第一步
+
+安装器只装不写：**不 apply、不重新启动**（见下方承诺第 6 条）。要让补丁真正生效，按宿主形态二选一。
+
+**有面板**（Desktop 或 Web profile）：手动退出并重开 DSH，左侧 Purge → 状态，点「应用」。
+
+**没有面板**（Linux CLI 的 `acp` profile 等）：直接跑插件自带的 CLI。提示词也会在这一步从插件的加密槽落成明文文件，方便 diff 与备份：
+
+```bash
+export DSH_HOME="$HOME/work/dsh-home"   # 安装时的 --dsh-home
+export DSH_BASE="$HOME/work/dsh"        # 安装时的 --dsh-base
+export DSH_PROFILE=acp
+P="$DSH_HOME/profiles/$DSH_PROFILE/node_modules/dsh-purge-community/bin/dsh-purge.js"
+node "$P" selfcheck    # 装完先看一眼
+node "$P" apply         # 写宿主补丁 + 落盘内置提示词（写前自动备份）
+node "$P" selfcheck    # 再确认
+```
+
+两条路的判据相同：`selfcheck` 的 `ok: true` 且 `summary.broken: 0`。`summary.pending` 里等待 `webServer` 的 `redteam-*` 属正常，不是失败；`⏳ 当前 profile 的权限选择` 是提醒不是错误，固定写法见 [compatibility.md §5](compatibility.md#c-linux)。
+
+## 从上游版本迁移
+
+本仓库是 `kingcharleslzy-ai/dsh-purge` 的 fork，包名、内部 Cordis ID（`dsh-purge`）、HTTP `/dsh-purge/*` 与用户数据目录都不变。1.7.26 及更早的官方 tgz 署的是上游仓库地址，插件按来源谱系接受它们：直接装本仓库的当前发行即可，旧备份与回滚目标也能通过身份校验。下载地址仍只指向本仓库 Releases。
 
 ## 安装器承诺与边界
 

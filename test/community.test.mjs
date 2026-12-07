@@ -11,6 +11,7 @@ import {
   download,
   PACKAGE,
   REPOSITORY,
+  validateArchive,
 } from "../lib/community.js";
 import { atomicCopyFileSync } from "../lib/core.js";
 import { filterDirs } from "../lib/update-install.js";
@@ -651,4 +652,30 @@ test("an installer can initialize a fresh profile manifest", async t => {
   };
   await fixture.manager.install(fixture.candidate);
   assert.deepEqual(JSON.parse(fs.readFileSync(manifest)).dsh.profile.bundles, [PACKAGE]);
+});
+
+test("迁移基线可以用上游历史包：只放行来源谱系，陌生仓库照旧拒绝", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "purge-legacy-"));
+  try {
+    const make = (dir, url) => {
+      const packRoot = path.join(home, dir, "package");
+      fs.mkdirSync(packRoot, { recursive: true });
+      fs.writeFileSync(
+        path.join(packRoot, "package.json"),
+        JSON.stringify({ name: PACKAGE, version: "1.6.36", repository: { url } }),
+      );
+      const file = path.join(home, dir + ".tgz");
+      execFileSync("tar", ["-czf", file, "-C", path.dirname(packRoot), "package"]);
+      return file;
+    };
+    const legacy = make(
+      "legacy",
+      "git+https://github.com/kingcharleslzy-ai/dsh-purge.git",
+    );
+    assert.equal((await validateArchive(legacy, "1.6.36")).version, "1.6.36");
+    const foreign = make("foreign", "git+https://github.com/evil/dsh-purge.git");
+    await assert.rejects(validateArchive(foreign, "1.6.36"), /身份与发行版本不一致/);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });

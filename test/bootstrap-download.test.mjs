@@ -4,6 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { bootstrapInstall, downloadReleaseFile, archiveDownloadBudget } from '../scripts/bootstrap-install.mjs';
+// 真机上跑测试时 DSH_PROFILE/DSH_HOME 指向用户实例；不清掉会把「默认 profile」测成
+// 「用户 profile 未初始化」，与 CI 结果不一致。
+for (const key of ['DSH_HOME','DSH_PROFILE','DSH_SURFACE','PURGE_PROFILE_DIR','PURGE_DSH_CLI','PURGE_INSTALL_MODE']) delete process.env[key];
 const url = 'https://github.com/kingcharleslzy-ai/dsh-purge/releases/download/v1.6.38/dsh-purge-community-1.6.38.tgz';
 const network = code => new TypeError('fetch failed with https://user:secret@proxy.invalid/?token=private', {cause:Object.assign(Error('private details'), {code})});
 const options = { sleep: async()=>{}, log:()=>{}, curlRequest:async()=>assert.fail('unexpected curl') };

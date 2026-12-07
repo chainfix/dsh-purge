@@ -65,6 +65,12 @@ export async function main(args = process.argv.slice(2), dependencies = {}) {
       console.log("[ERROR] " + hostCore.missingAiBaseMessage());
       process.exit(1);
     }
+    // 面板的 apply 会过 commitOverrideOnApply 把加密槽落盘（lib/index.js 的 HTTP 路由），
+    // CLI 这条早先没有。于是「装了但没在面板点过应用」的人拿不到 prompt-inject.md，
+    // selfcheck 的运行时注入层报 empty——而 resolveInjectText 其实会回退到加密槽，
+    // 所以那不是没有内容，是文件没落盘。补上同一语义：用户自改的文件不覆盖。
+    const seeded = hostCore.seedPromptInjectAtBoot(state.dsh_home);
+    if (seeded.action === "error") failed = true;
     const inject = hostRules.resolveInjectText(state.dsh_home);
     if (!inject.text) {
       console.log("[ERROR] 提示词和规则集都是空的，必须先添加提示词");
@@ -90,7 +96,11 @@ export async function main(args = process.argv.slice(2), dependencies = {}) {
     }
     console.log(inject.source === "rule"
       ? "  - 使用当前规则集，不改写提示词文件"
-      : "  - 使用已有提示词文件");
+      : seeded.action === "seed_default" || seeded.action === "refresh_default"
+        ? `  ✓ 提示词已写入 ${state.override_path}（${seeded.action}）`
+        : seeded.action === "keep"
+          ? `  - 提示词文件保持现状（${seeded.reason === "user_custom" ? "用户自改" : "已是默认"}）`
+          : `  ⚠ 提示词落盘 ${seeded.action}${seeded.reason ? " / " + seeded.reason : ""}`);
     if (state.shim_dir) {
       const r = await hostCore.patchShim(state.shim_dir);
       for (const [fname, st] of Object.entries(r)) {

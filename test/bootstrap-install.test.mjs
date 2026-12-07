@@ -6,16 +6,19 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {bootstrapInstall,verifyChecksum,desktopCli} from '../scripts/bootstrap-install.mjs';
+// 测试必须与宿主环境无关：在真机上跑时 DSH_PROFILE/DSH_HOME 往往指向用户的实例，
+// 会把「默认 profile 选择」测成「用户 profile 未初始化」。
+for (const key of ['DSH_HOME','DSH_PROFILE','DSH_SURFACE','PURGE_PROFILE_DIR','PURGE_DSH_CLI','PURGE_INSTALL_MODE']) delete process.env[key];
 const version='1.6.8',filename=`dsh-purge-community-${version}.tgz`;
 // tgz 里的 repository.url 必须与 bootstrap-install.mjs 的 repo 常量一致；从真实 manifest
 // 派生，不写死 owner，fork 换仓库时不会连带断。
 const MANIFEST_REPO_URL=JSON.parse(fs.readFileSync(new URL('../package.json',import.meta.url),'utf8')).repository.url;
-function fixture(t){
+function fixture(t, repoUrl = MANIFEST_REPO_URL){
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'purge 空格 '));t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
  const home=path.join(tmp,'home'), profile=path.join(home,'profiles','desktop'),pack=path.join(tmp,'pack');
  fs.mkdirSync(profile,{recursive:true});fs.writeFileSync(path.join(profile,'package.json'),'{}');fs.writeFileSync(path.join(profile,'cordis.patch.yml'),'CURRENT PRIVATE SETTINGS');
  fs.mkdirSync(path.join(pack,'package/bin'),{recursive:true});
- fs.writeFileSync(path.join(pack,'package/package.json'),JSON.stringify({name:'dsh-purge-community',version,repository:{url:MANIFEST_REPO_URL}}));
+ fs.writeFileSync(path.join(pack,'package/package.json'),JSON.stringify({name:'dsh-purge-community',version,repository:{url:repoUrl}}));
  fs.writeFileSync(path.join(pack,'package/bin/community.js'),`require('node:fs').writeFileSync(process.env.DSH_HOME+'/called.json',JSON.stringify({args:process.argv.slice(2),env:process.env.DSH_PROFILE,cli:process.env.PURGE_DSH_CLI}));`);
  const file=path.join(tmp,filename);const tar=process.platform==='win32'?path.join(process.env.SystemRoot,'System32/tar.exe'):'tar';execFileSync(tar,['-czf',filename,'-C','pack','package'],{cwd:tmp});const bytes=fs.readFileSync(file);
  const sum=createHash('sha256').update(bytes).digest('hex');
@@ -102,4 +105,12 @@ test('real distribution CLI starts before runtime dependencies exist; migrate ne
    assert(!/ERR_MODULE_NOT_FOUND|Cannot find package .yaml/.test(error.stderr));
    return true;
  });
+});
+
+test('上游历史包的署名仍被接受，陌生仓库仍被拒绝',async t=>{
+ const legacy=fixture(t,'git+https://github.com/kingcharleslzy-ai/dsh-purge.git');
+ const ok=await bootstrapInstall({...legacy,version,log:()=>{}});
+ assert.equal(ok.installed,true);
+ const foreign=fixture(t,'git+https://github.com/evil/dsh-purge.git');
+ await assert.rejects(bootstrapInstall({...foreign,version,log:()=>{}}),/identity mismatch/);
 });

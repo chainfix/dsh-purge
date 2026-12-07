@@ -11,6 +11,13 @@ const exec = promisify(execFile);
 // Fork：本仓库（chainfix/dsh-purge）自 1.7.27 起从自己的 Releases 取包。
 // 上游 kingcharleslzy-ai/dsh-purge 仍是历史与许可证来源，见 README 的署名记录。
 const repo = "chainfix/dsh-purge";
+// 上游原始仓库：1.7.26 及更早的官方 tgz 署它。下载只走本仓库，但本地/旧包的身份校验
+// 按来源谱系放行，否则从上游迁过来的用户装不了自己的旧包，也回滚不回去。
+const legacyRepos = ["kingcharleslzy-ai/dsh-purge"];
+const archiveIdentities = [repo, ...legacyRepos].flatMap((name) => [
+  `git+https://github.com/${name}.git`,
+  `https://github.com/${name}.git`,
+]);
 const hosts = new Set(["api.github.com", "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]);
 
 // Keep this module self-contained: the raw installer runs before dependencies exist.
@@ -403,7 +410,7 @@ export async function bootstrapInstall(options = {}) {
     if (!listing.stdout.trim() || listing.stdout.trim().split(/\r?\n/).some(name => !/^package\//.test(name) || name.includes("\\") || name.split("/").some(part => part === ".."))) throw Error("Invalid archive paths");
     await run(tar, ["-xzf", filename], { cwd: tmp, timeout: 30000, windowsHide: true });
     const manifest = JSON.parse(fs.readFileSync(path.join(tmp, "package/package.json"), "utf8"));
-    if (manifest.name !== "dsh-purge-community" || manifest.version !== version || manifest.repository?.url !== `git+https://github.com/${repo}.git`) throw Error("Release package identity mismatch");
+    if (manifest.name !== "dsh-purge-community" || manifest.version !== version || !archiveIdentities.includes(manifest.repository?.url)) throw Error("Release package identity mismatch");
     const host = platform === "linux" && mode === "web" ? prepareLinuxHost(cli, { userHome: options.userHome, log }) : null;
     if (host) cli = host.cli;
     const result = await run(executable, [path.join(tmp, "package/bin/community.js"), "migrate", file], {
