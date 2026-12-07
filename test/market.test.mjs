@@ -25,6 +25,9 @@ test('each release uses its own declared compatibility; historical absence keeps
 test("the install manifest pins the package archive to its own release tag", async () => {
   const {readFile} = await import("node:fs/promises");
   const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  // owner 从 repository.url 派生：要钉的是"tgz 指向本仓库自己的 release tag"，不是某个固定 owner。
+  const owner = /github\.com\/([^/]+\/[^/.]+?)(?:\.git)?$/.exec(pkg.repository.url)[1];
   assert.equal(pkg.dsh.install.tarball,
-    `https://github.com/kingcharleslzy-ai/dsh-purge/releases/download/v${pkg.version}/${pkg.name}-${pkg.version}.tgz`);
+    `https://github.com/${owner}/releases/download/v${pkg.version}/${pkg.name}-${pkg.version}.tgz`);
+  assert.equal(pkg.dsh.install.git, `https://github.com/${owner}.git`);
 });

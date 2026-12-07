@@ -8,7 +8,9 @@ import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { pathToFileURL } from "node:url";
 const exec = promisify(execFile);
-const repo = "kingcharleslzy-ai/dsh-purge";
+// Fork：本仓库（chainfix/dsh-purge）自 1.7.27 起从自己的 Releases 取包。
+// 上游 kingcharleslzy-ai/dsh-purge 仍是历史与许可证来源，见 README 的署名记录。
+const repo = "chainfix/dsh-purge";
 const hosts = new Set(["api.github.com", "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]);
 
 // Keep this module self-contained: the raw installer runs before dependencies exist.

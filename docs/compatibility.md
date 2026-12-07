@@ -9,7 +9,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 插件版本 | `dsh-purge-community` 1.7.26 |
+| 插件版本 | `dsh-purge-community` 1.7.27 |
 | 声明范围 | `dsh.compatibility.dsh = ">=0.2.1-rc.1 <0.3.0"` |
 | profile | `desktop`、`web` |
 | 逐发行状态字段 | `dsh.compatibility.dshReleases` |
@@ -17,6 +17,7 @@
 | 宿主发行 | 状态 | 依据 / 备注 |
 | --- | --- | --- |
 | 0.2.2-rc.3 | `compatible` | 官方 rc.3 隔离副本 74 条补丁（本分支已移除 14 条权限补丁）/ 二次应用幂等；真实 Host Loader 预设注册通过。**Windows rc.3 未复测补丁。** |
+| 0.2.2-rc.5 | `compatible` | **CLI 形态**（非桌面）：`@deepseek-ai/dsh` 0.2.2-rc.5 + `acp` profile，57/57 宿主补丁 applied、自检 `ok=true`、broken/pending 0。边界见 [§5 Linux CLI](#c-linux)。 |
 | 0.2.2-rc.2 | `compatible` | 同上批次验证 |
 | 0.2.2-rc.1 | `compatible` | 仍未完整适配：六项旧补丁 #14/#17/#60/#62/#67/#74 保持原定义未修（见 [§2](#c-boundary)） |
 | 0.2.2-alpha.2 | `unknown` | manifest 未声明，不得写成 compatible |
@@ -88,6 +89,20 @@
 - 跨 surface：Web GUI 触发「应用」时同样要等桌面退出后换包（`sealedDesktopHandoffAnySurface()` + `runningDesktopPid()`）；桌面没运行则返回 `needsDesktopApply`，不假装成功。决策由 `planApplyRestartAction()` 覆盖（sealed / cross-surface / manual / plain）。
 - **premium 发行版**：本仓库没有独立适配记录，`dshReleases` 里也没有对应条目，按 `unknown` 处理；不得据 README 或桌面版结论推断 premium 可用。
 - 第三方宿主/桌面：未验证的问题单独保持待确认，不能因为"同为 Electron"就套用官方宿主结论（#63 的第三方宿主兼容性尚未确认）。
+
+<a id="c-linux"></a>
+
+### Linux CLI 与 `acp` profile（1.7.27 起）
+
+`@deepseek-ai/dsh` 0.2.2-rc.5 的 CLI 形态在 Linux 宿主上验证过。下面五条都是实测，不是推断：
+
+- **补丁数不同**。桌面 `desktop` profile 是 74 条；`acp` profile 只有 **57 条宿主补丁 applied**。差额是 5 条 `redteam-*`，它们报 `patch: entry "redteam-*" not found` 并停在 pending，因为 `acp` profile 不挂 `dsh-web-app`、没有 `webServer` 服务。这不是失败：`selfcheck` 算 `pending`，`broken` 为 0。
+- **共享记忆要手工接**。`dsh-mcp-manager` 是 `dsh-web-app` / `dsh-api-remotes` 的依赖，**不是** `dsh-acp-app` 的；`acp` profile 只拿到消费者 `mcp-resources`。要让 stdio MCP 服务可用，得在 profile 的 `cordis.patch.yml` 里用 `- insert:` 新增一行（`inject: [credentials]`，照抄 `dsh-web-app` 的写法）。注意非 insert 的 patch **整体替换 `config`**，不合并。
+- **权限自检要显式配置**。`lib/permission-state.js` 的 `readPermissionConfig` 只认 `config.defaultPreset`，且要求 `presets[preset]` 里能取到字面量 sandbox/approval（它不评估 Cordis 的 `!!js`）。不写 `defaultPreset` 时权限那一项就不是绿色。
+- **`AcpRegistrySettings` 没有 env 槽位**。只有 `source / enabled / agentId / commandPath / commandArgs / authMethodId / distribution / customModels`。要传 `DSH_HOME` / `DSH_PERMISSION_MODE` 这类环境变量，只能在外层启动脚本里包一层。
+- **模型清单是静态的**。`dsh-llm-pi-ai` 明说 *"Catalog-owned dynamic refresh is dropped: this route's catalog is the settings document"*，所以 `models[]` 写几条就只有几条，不会因为换 profile 或换安装方式变多。
+
+卸载边界：CLI 形态下代码与数据都在 `DSH_HOME` 外可控（本仓库宿主用的是 `dsh/` + `dsh-home/` 两个目录），没有 `~/.dsh`、也没有全局 npm 包；删目录 + 删调用方的 provider 记录即可回到安装前。
 
 <a id="c-unknown"></a>
 

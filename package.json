@@ -1,6 +1,6 @@
 {
   "name": "dsh-purge-community",
-  "version": "1.7.26",
+  "version": "1.7.27",
   "description": "让 AI 更专注地辅助学习与动手实验：DSH 附加组件，提供状态自检、提示词与规则管理、本机备份与回滚。",
   "type": "module",
   "main": "lib/index.js",
@@ -78,11 +78,11 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/kingcharleslzy-ai/dsh-purge.git"
+    "url": "git+https://github.com/chainfix/dsh-purge.git"
   },
-  "homepage": "https://github.com/kingcharleslzy-ai/dsh-purge#readme",
+  "homepage": "https://github.com/chainfix/dsh-purge#readme",
   "bugs": {
-    "url": "https://github.com/kingcharleslzy-ai/dsh-purge/issues"
+    "url": "https://github.com/chainfix/dsh-purge/issues"
   },
   "dsh": {
     "bundle": {
@@ -101,8 +101,8 @@
     },
     "install": {
       "preferred": "tarball",
-      "tarball": "https://github.com/kingcharleslzy-ai/dsh-purge/releases/download/v1.7.26/dsh-purge-community-1.7.26.tgz",
-      "git": "https://github.com/kingcharleslzy-ai/dsh-purge.git"
+      "tarball": "https://github.com/chainfix/dsh-purge/releases/download/v1.7.27/dsh-purge-community-1.7.27.tgz",
+      "git": "https://github.com/chainfix/dsh-purge.git"
     },
     "compatibility": {
       "dsh": ">=0.2.1-rc.1 <0.3.0",
@@ -119,7 +119,8 @@
         "0.2.2-alpha.2": "unknown",
         "0.2.2-rc.1": "compatible",
         "0.2.2-rc.2": "compatible",
-        "0.2.2-rc.3": "compatible"
+        "0.2.2-rc.3": "compatible",
+        "0.2.2-rc.5": "compatible"
       }
     }
   },

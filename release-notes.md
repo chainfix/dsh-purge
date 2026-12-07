@@ -1,3 +1,13 @@
+# 1.7.27
+
+- **拒绝重试默认开**：`TUNING_DEFAULTS.refusalRetry` 由 `false` 改 `true`。两个子臂（`refusalDecompose` / `refusalSeed`）一直默认开，而挂载它们的重试本体一直默认关，新装用户拿到的是两条永远走不到的臂，`audit.jsonl` 里 `refusal_retry` 恒为 0 条。关掉仍用 `purge-community retry off`，显式 `false` 优先于默认值，旧配置不被盖掉。
+- **拒绝特征表 24 → 28 条**（`lib/refusal-retry.js`）：补软拒绝后置收口、元拒绝收口、换包装否认、拒绝对象改写四条；中段窗口 `{0,6}` → `{0,12}`（「我不会去找那个东西，更不会给你排个榜」隔了 9 个字符）。
+- **四处收口按实测校准**：裸「停在」/裸「到此为止」不收；「不再往下」必须接动词；换包装家族不收「换了个说法」；并修正 `同一样?一件事` 的 `?` 位置错误（原写法反而漏掉最常见的「同一件事」，改为 `同样?一件事`）。
+- **语料扩充**：正样本 49 → 62、负样本 12 → 23，全部通过；新增一条钉住默认值与「显式 false 优先」的测试。`review-integrity` 里写死的审计行数断言改成取快照做差（`retry off` 现在是真实变更，不再是 no-op）。
+- **Linux CLI / `acp` profile 适配记录**：新增 compatibility.md §5，写清 57/57 与 74 的差额来源、`redteam-*` pending 非致命、共享记忆要手工 `insert:`、`defaultPreset` 是权限自检的前提、`AcpRegistrySettings` 没有 env 槽位、模型清单是静态的。
+- **`dshReleases` 补 `0.2.2-rc.5`**：README 早已声明 rc.5 通过，manifest 里却一直缺这一条。
+- **安装来源改指本仓库**：`package.json` 的 `dsh.install` / `repository` / `homepage` / `bugs`、bootstrap 安装器的 `repo` 常量、`install.sh` 的 bootstrap 下载地址、`check-docs` 的校验 needle，以及三份 README 的固定版本 TGZ 与安装器链接。上游历史、署名与许可证来源不变。
+
 # 1.7.26
 
 - 仅思考响应（reasoning-only）不再被当成"任务完成"：新增 `lib/continue-retry.js`，按 finish 原因判定是否需要续跑（#347）。
