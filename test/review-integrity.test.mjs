@@ -130,9 +130,13 @@ test("real CLI records effective setting changes once and keeps unknown settings
     const c = run("retry", "off"); assert.equal(c.status, 0, c.stderr);
     assert.equal(JSON.parse(c.stdout).restart_required, false);
     assert.equal(JSON.parse(c.stdout).effective, "next-turn");
+    // 这里不能写死行数：`retry off` 在 1.7.26 及之前是 no-op（默认就是 false，不记审计），
+    // 1.7.27 默认翻成 true 之后它是真实变更，会多一行。要钉的是“规范化 no-op 不记账”，
+    // 所以取写入前的快照做差，而不是钉绝对值。
+    const beforeNormalize = readAudit({ home }).length;
     writeTuning({ injectPosition: "invalid" }, home);
     assert.equal(readTuning(home).injectPosition, "head");
-    assert.equal(readAudit({ home }).length, 2, "normalized no-op is not a real setting change");
+    assert.equal(readAudit({ home }).length, beforeNormalize, "normalized no-op is not a real setting change");
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 

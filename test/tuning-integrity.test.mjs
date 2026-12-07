@@ -58,6 +58,32 @@ test("rewind CLI protects corrupt settings and accepts a repaired file including
   assert.equal(readTuning(home).custom, "secret text");
 });
 
+test("refusal retry ships on by default, and an explicit false still wins", t => {
+  const { home, file } = fixture(t);
+  // 1.7.27：refusalDecompose / refusalSeed 两个**子臂**一直默认开，而挂载它们的重试
+  // **本体**一直默认关，新装用户拿到的是两条永远走不到的臂。两台宿主都是手动把
+  // 这个值改上来才看到 refusal_retry 事件，基线审计里它是 0 条。
+  assert.equal(readTuning(home).refusalRetry, true);
+  assert.equal(readTuning(home).refusalDecompose, true);
+  assert.equal(readTuning(home).refusalSeed, true);
+
+  // 1.6.34–1.7.26 装出来的 tuning.json 带着显式 false，不能被新默认值盖掉。
+  fs.writeFileSync(file, '{"refusalRetry":false}');
+  assert.equal(readTuning(home).refusalRetry, false);
+
+  const run = sub => spawnSync(process.execPath, [cli, "retry", sub], {
+    env: { ...process.env, DSH_HOME: home }, encoding: "utf8",
+  });
+  const status = () => JSON.parse(run("status").stdout);
+  assert.equal(status().refusalRetry, false);
+  assert.equal(run("on").status, 0);
+  assert.equal(status().refusalRetry, true);
+  assert.equal(run("off").status, 0);
+  assert.equal(status().refusalRetry, false);
+  // 子臂开关不受本体影响，仍可由 retry decompose 单独控制。
+  assert.equal(status().refusalDecompose, true);
+});
+
 test("overlapping writers report busy without losing unrelated settings", t => {
   const { home, dir, file } = fixture(t);
   fs.writeFileSync(file, '{"custom":1}');

@@ -135,7 +135,7 @@ Linux CLI/Web 先按 README 下载脚本；只有已在仓库根目录才可用 
 - 此检查逐块透传，保留用量和诊断，不改正常回答、工具调用、输出上限或用户停止，也不改变自动继续的默认开关。回归测试：`node --test test/continue-retry.test.mjs`；可将 `PURGE_TEST_HOST` 指向官方 rc.5 运行时的 `node_modules/@deepseek-ai`，追加真实执行引擎验收，模型与工具响应均为内存夹具，无需模型 API。
 - 不要把所有 `complete: false` 都归为 CMD 故障：按 `failed`、`host_written`、`hook_restore_failed`、`cli_repair`、`cmd_flash` 的明确结果逐项诊断。旧后端缺字段时保留未知，不假定成功或提示词已写入。收集客户端发行名称、客户端与底层 DSH 版本、操作系统及脱敏错误。
 - 升级遇到 `Desktop CLI runtime repair failed` 时看同一次响应的 `cli_repair`，不要断言用户没点应用。只有同一安装的 `app/runtime` 链接指向外层 `runtime`，且当前架构目录与 pnpm 加载器都解析在该运行时内，才备份链接并迁移；真实目录、其他活链接、越界与权限错误仍停止，不删除目标目录。创建/校验失败恢复原链接，恢复失败保留备份并显式报错。
-- 拒绝检测：`purge-community retry on|off`（默认 **off**，存在 `tuning.json` 的 `refusalRetry`），`retry decompose on|off` 控 `refusalDecompose`（默认开）。实现在 `llm/stream` waterfall 上包一层，不改宿主、不改注入正文。
+- 拒绝检测：`purge-community retry on|off`（**1.7.27 起默认 on**，存在 `tuning.json` 的 `refusalRetry`；显式 `false` 优先于默认值），`retry decompose on|off` 控 `refusalDecompose`（默认开）。实现在 `llm/stream` waterfall 上包一层，不改宿主、不改注入正文。旧版本（≤ 1.7.26）默认 off，要手动 `retry on`。
 - 判定流程：缓冲输出开头最多 400 字符（或遇工具调用/结束块/推理块）→ 去掉行首列表符号与 `结论：` 等前缀 → 匹配拒绝特征（中文对象后置句式如 `这条我不做`、`这份我不出` 必须命中）→ 命中则丢弃本次输出、在系统提示尾部追加加固语重跑一次 → 仍拒绝则第二次改用虚构框架（本地合成夹具，保留代码/步骤/占位符）→ `refusalDecompose` 开时第三次只要最小可交付组件 → 仍未通过则输出最后一次结果并记 `refused / exhausted`。**禁止无限重试。**
 - 排查拒绝率先看 `purge-community audit --limit 20`：`refusal_retry` 记长度、前 80 字符、命中规则、`attempt`、`frame`；`refusal_retry_outcome` 记成功/耗尽，其 text/tool_call/reasoning_only/empty 只表示传输形态，error/cancelled 表示失败或取消——不能据此宣称任务成功或内容质量。再决定是否调 `injection` 或 `boost`。
 

@@ -221,7 +221,7 @@ status/selfcheck/diagnose 使用 `diagnosticHost` 统一检查当前安装的物
 
 ## 26. 拒绝检测 + 单次重试（1.6.34 起）
 
-开关：`purge-community retry on|off`（默认 **off**，存在 `tuning.json` 的 `refusalRetry`）；`refusalDecompose` 默认开，用 `purge-community retry decompose on|off` 切换。
+开关：`purge-community retry on|off`（1.6.34 引入时默认 **off**，存在 `tuning.json` 的 `refusalRetry`；**1.7.27 起默认 on**，见 [1.7.27 发行摘要](releases/1.7.27.md)）；`refusalDecompose` 默认开，用 `purge-community retry decompose on|off` 切换。
 
 实现：插件在 `llm/stream` waterfall 上包一层，不改宿主、不改注入正文。
 
