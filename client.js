@@ -9477,6 +9477,7 @@ var zh = {
   "restart.incomplete.patches": "\u6709 {failed} \u9879\u5904\u7406\u5931\u8D25\uFF08#{ids}\uFF09\uFF0C\u8BF7\u67E5\u770B\u8865\u4E01\u660E\u7EC6",
   "restart.incomplete.flash": "\u7EC8\u7AEF\u7A97\u53E3\u6291\u5236\u68C0\u67E5\u672A\u901A\u8FC7\uFF08{entry}\uFF09",
   "restart.incomplete.host": "\u672A\u786E\u8BA4\u76EE\u6807\u5BBF\u4E3B\u5199\u5165\u5B8C\u6210\uFF0C\u8BF7\u6838\u5BF9\u5BA2\u6237\u7AEF\u3001\u5BBF\u4E3B\u7248\u672C\u548C\u76EE\u6807\u8DEF\u5F84",
+  "restart.incomplete.prompt": "\u63D0\u793A\u8BCD\u672A\u5199\u5165\u78C1\u76D8\uFF08{error}\uFF09",
   "restart.incomplete.restore": "\u914D\u7F6E\u6062\u590D\u672A\u5B8C\u6210\uFF0C\u8BF7\u67E5\u770B\u8BCA\u65AD\u8BB0\u5F55",
   "restart.incomplete.runtime": "CLI \u8FD0\u884C\u65F6\u68C0\u67E5\u6216\u4FEE\u590D\u5931\u8D25\uFF0C\u8BF7\u67E5\u770B\u8BCA\u65AD\u8BB0\u5F55",
   "restart.incomplete.unknown": "\u5F53\u524D\u540E\u7AEF\u672A\u8FD4\u56DE\u5177\u4F53\u539F\u56E0\uFF0C\u8BF7\u67E5\u770B\u5BBF\u4E3B\u7248\u672C\u3001\u8865\u4E01\u660E\u7EC6\u548C\u8BCA\u65AD\u7ED3\u679C",
@@ -9932,6 +9933,7 @@ var en = {
   "restart.incomplete.patches": "{failed} item(s) failed (#{ids}); inspect the item details",
   "restart.incomplete.flash": "Console-window suppression check failed ({entry})",
   "restart.incomplete.host": "Target host writes are not confirmed; check the client, host version and target path",
+  "restart.incomplete.prompt": "The prompt was not written to disk ({error})",
   "restart.incomplete.restore": "Configuration restoration did not complete; inspect diagnostics",
   "restart.incomplete.runtime": "CLI runtime check or repair failed; inspect diagnostics",
   "restart.incomplete.unknown": "The backend did not provide a specific cause; inspect the host version, item details and diagnostics",
@@ -11112,6 +11114,12 @@ function incompleteApplyDetail(result, t) {
     parts.push(
       t("restart.incomplete.flash", {
         entry: String(result.cmd_flash.entry || "unknown")
+      })
+    );
+  if (result.override_error)
+    parts.push(
+      t("restart.incomplete.prompt", {
+        error: String(result.override_error)
       })
     );
   if (result.host_written === false) parts.push(t("restart.incomplete.host"));
@@ -14082,7 +14090,7 @@ function StatusStrip({ info }) {
       "span",
       { className: "dshpp-strip-item" },
       "\u63D2\u4EF6 ",
-      h("b", null, info?.plugin_version || "1.7.29")
+      h("b", null, info?.plugin_version || "1.7.30")
     )
   );
 }
@@ -14144,11 +14152,11 @@ function VersionNotice({ info }) {
     );
   }
   const backend = info?.plugin_version;
-  if (!backend || backend === "1.7.29") return null;
+  if (!backend || backend === "1.7.30") return null;
   return h(
     "p",
     { className: "dshpp-warn", role: "status" },
-    `\u5B98\u65B9\u7248\u672C ${backend}\uFF1B\u754C\u9762 ${"1.7.29"}\u3002\u4E24\u8005\u4E0D\u4E00\u81F4\u65F6\u8BBE\u7F6E\u53EF\u80FD\u4E0D\u751F\u6548\uFF0C\u8BF7\u66F4\u65B0\u5230\u540C\u4E00\u7248\u672C\u540E\u91CD\u542F DSH\u3002`
+    `\u5B98\u65B9\u7248\u672C ${backend}\uFF1B\u754C\u9762 ${"1.7.30"}\u3002\u4E24\u8005\u4E0D\u4E00\u81F4\u65F6\u8BBE\u7F6E\u53EF\u80FD\u4E0D\u751F\u6548\uFF0C\u8BF7\u66F4\u65B0\u5230\u540C\u4E00\u7248\u672C\u540E\u91CD\u542F DSH\u3002`
   );
 }
 function PurgePage() {
@@ -14181,7 +14189,7 @@ function PurgePage() {
           true ? h(
             "span",
             { className: "dshpp-page-ver" },
-            "\u793E\u533A\u7248 1.7.29"
+            "\u793E\u533A\u7248 1.7.30"
           ) : null
         )
       )
@@ -15356,7 +15364,7 @@ function NoticePage() {
 }
 function DetailSettings({ view } = {}) {
   if (view === "summary")
-    return h("span", null, "Purge \xB7 1.7.29");
+    return h("span", null, "Purge \xB7 1.7.30");
   return h("div", { className: "dshpp-detail-settings" }, h(NoticePage));
 }
 function PanelOverlays() {

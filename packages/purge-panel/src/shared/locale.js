@@ -378,6 +378,7 @@ export const zh = {
   "restart.incomplete.flash": "终端窗口抑制检查未通过（{entry}）",
   "restart.incomplete.host":
     "未确认目标宿主写入完成，请核对客户端、宿主版本和目标路径",
+  "restart.incomplete.prompt": "提示词未写入磁盘（{error}）",
   "restart.incomplete.restore": "配置恢复未完成，请查看诊断记录",
   "restart.incomplete.runtime": "CLI 运行时检查或修复失败，请查看诊断记录",
   "restart.incomplete.unknown":
@@ -907,6 +908,7 @@ export const en = {
     "Console-window suppression check failed ({entry})",
   "restart.incomplete.host":
     "Target host writes are not confirmed; check the client, host version and target path",
+  "restart.incomplete.prompt": "The prompt was not written to disk ({error})",
   "restart.incomplete.restore":
     "Configuration restoration did not complete; inspect diagnostics",
   "restart.incomplete.runtime":

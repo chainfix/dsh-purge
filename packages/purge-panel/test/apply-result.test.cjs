@@ -111,9 +111,25 @@ test("actual terminal check failures and failed item IDs are retained together",
     /#\?/,
   );
 });
+test("prompt write failures stay visible in the incomplete detail", () => {
+  const h = harness();
+  const message = h.incompleteApplyDetail(
+    { override_error: "EACCES: permission denied" },
+    h.tr,
+  );
+  assert.match(message, /提示词未写入磁盘/);
+  assert.match(message, /EACCES/);
+});
 test("new diagnostic strings have Chinese and English translations", () => {
   const h = harness();
-  for (const key of ["host", "restore", "runtime", "unknown", "flash"])
+  for (const key of [
+    "host",
+    "restore",
+    "runtime",
+    "unknown",
+    "flash",
+    "prompt",
+  ])
     for (const dict of [h.zh, h.en])
       assert.equal(typeof dict["restart.incomplete." + key], "string");
 });

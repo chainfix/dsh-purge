@@ -1,3 +1,9 @@
+# 1.7.30
+
+- **CLI：提示词落盘失败不再被补丁成功覆盖**：`bin/dsh-purge.js` 里 `failed = summary.failed.length > 0` 是赋值，会把先前的 `seedPromptInjectAtBoot` 错误清成 false——最后照样打「全部完成」、退出码 0，自动化据此误判成功。改为 `failed = failed || …`，并加回归测试钉住「seed=error + 补丁全过 → 退出码 1、无 All done」。
+- **面板同一处不再吞异常**：apply 路由里的 `commitOverrideOnApply` 失败原先只 `console.warn`，`complete` 不受影响；现在记录 `override_error`、参与 `complete`，界面在「应用未完成」里显示「提示词未写入磁盘（原因）」。
+- **拒绝特征表收窄**：`同一件事 / 换个名词 / 换了主语` 裸用会把普通技术叙述判成拒绝（实测「这两个函数做的是同一件事」命中；默认 seed+decompose 下连续命中最多额外发起 4 次模型调用）。现在要求同句出现「改称呼也改变不了实质」的语境（换/改 + 说法/主语/名词/包装，配 同一件事/没用/还是 等收口）；14 条拒绝正样本仍全命中，7 条普通叙述进负样本。
+
 # 1.7.29
 
 - **最新版解析改走 `releases.atom`**：`scripts/bootstrap-install.mjs` 先读 `github.com/<repo>/releases.atom`，只有解析不到才退回 `api.github.com/.../releases/latest`。GitHub Actions 的 macOS runner 对匿名 API 直接回 403（不是 429），旧路径在 `stage=metadata code=HTTP_403` 就终止，整条安装验收挂掉；atom 不走 API 限额，实测两个 tag 都能拿到。

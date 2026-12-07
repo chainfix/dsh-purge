@@ -21,6 +21,12 @@ export function incompleteApplyDetail(result, t) {
         entry: String(result.cmd_flash.entry || "unknown"),
       }),
     );
+  if (result.override_error)
+    parts.push(
+      t("restart.incomplete.prompt", {
+        error: String(result.override_error),
+      }),
+    );
   if (result.host_written === false) parts.push(t("restart.incomplete.host"));
   if (result.hook_restore_failed === true)
     parts.push(t("restart.incomplete.restore"));

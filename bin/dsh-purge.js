@@ -86,7 +86,9 @@ export async function main(args = process.argv.slice(2), dependencies = {}) {
       console.log(`  ${m} patch #${String(r.patch_id).padEnd(2)} ${r.name}`);
     }
     const summary = hostCore.summarizeApplyReport(report);
-    failed = summary.failed.length > 0;
+    // 不能用赋值：提示词落盘失败已经记在 failed 上，补丁全成功会把它盖掉，
+    // 于是最后照样打「全部完成」、退出码 0——自动化据此判断就误判了。
+    failed = failed || summary.failed.length > 0;
     const flashHost = hosts[0]?.aiBase || state.ai_base;
     const flash = hostCore.silenceCmdFlash(flashHost);
     console.log(`  cmd-flash=${flash.entry} phase-1=${flash.phase1} ok=${flash.ok}`);

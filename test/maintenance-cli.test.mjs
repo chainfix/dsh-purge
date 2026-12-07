@@ -7,13 +7,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 const cli=pathToFileURL(path.resolve('bin/dsh-purge.js')).href;
 const core=pathToFileURL(path.resolve('lib/core.js')).href;
-function run(mode, report=[], shim='missing', errors=[], flash=true) {
+function run(mode, report=[], shim='missing', errors=[], flash=true, seed='seed_default') {
  const code=`import {main} from ${JSON.stringify(cli)};import {summarizeApplyReport} from ${JSON.stringify(core)};
  const state={ai_base:'/fixture',dsh_home:'/fixture',files:{},patch_status:{},shim_dir:'/fixture/bin'};
  await main([${JSON.stringify(mode)}],{rules:{resolveInjectText:()=>({text:'ordinary test'})},core:{
  gatherState:async()=>state,applyPatchesAllHosts:async()=>({hosts:[{aiBase:'/fixture'}],report:${JSON.stringify(report)}}),summarizeApplyReport,
  // --apply 会把加密槽落盘成 prompt-inject.md（与面板的 commitOverrideOnApply 同语义），假 core 也要给这个方法。
- seedPromptInjectAtBoot:()=>({action:'seed_default',path:'/fixture/prompt-inject.md',reason:'seed_default'}),
+ seedPromptInjectAtBoot:()=>({action:${JSON.stringify(seed)},path:'/fixture/prompt-inject.md',reason:${JSON.stringify(seed)}}),
  silenceCmdFlash:()=>({ok:${flash}}),patchShim:async()=>({dsh:${JSON.stringify(shim)}}),
  revertAllHosts:async()=>({reverted:[],errors:${JSON.stringify(errors)}}),revertShim:async()=>({dsh:${JSON.stringify(shim)}})}});`;
  return spawnSync(process.execPath,['--input-type=module','-e',code],{encoding:'utf8',env:{...process.env,ELECTRON_RUN_AS_NODE:'1'}});
@@ -23,6 +23,13 @@ test('CLI process returns failure for actual write/anchor/partial errors, not op
   const r=run('--apply',[{patch_id:1,status}]);assert.equal(r.status,1,r.stderr);assert.match(r.stderr,/Apply incomplete/);assert.doesNotMatch(r.stdout,/All done/);
  }
  const r=run('--apply',[{patch_id:18,status:'disabled'},{patch_id:1,status:'already'}]);assert.equal(r.status,0,r.stderr);assert.match(r.stdout,/All done/);
+});
+test('提示词落盘失败不会被后续补丁成功覆盖成「全部完成」',()=>{
+ // 自动化只看退出码和最后一行：seed 报 error 后若再走 failed=false，就是假成功。
+ const r=run('--apply',[{patch_id:1,status:'already'},{patch_id:4,status:'applied'}],'missing',[],true,'error');
+ assert.equal(r.status,1,r.stderr);
+ assert.match(r.stderr,/Apply incomplete/);
+ assert.doesNotMatch(r.stdout,/All done|全部完成/);
 });
 test('CLI process reports shim and restore failures without false completion',()=>{
  for(const r of [run('--apply',[],'error:EACCES'),run('--apply',[],'missing',[],false),run('--revert',[],'error:blocked'),run('--revert',[],'missing',[['/fixture','Invalid backup']])]) {
