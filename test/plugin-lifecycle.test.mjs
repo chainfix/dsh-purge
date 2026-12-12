@@ -5,7 +5,47 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Context, Service } from "@deepseek-ai/cordis";
-import { installCommands, installWebServer } from "../lib/index.js";
+import { apply, inject, installCommands, installWebServer } from "../lib/index.js";
+import { readAudit } from "../lib/audit.js";
+import { runningVersion } from "../lib/update.js";
+
+test("plugin_loaded records only the loaded version, runtime and known switches", async t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "purge-loaded-"));
+  const previous = process.env.DSH_HOME;
+  process.env.DSH_HOME = home;
+  const root = new Context();
+  t.after(async () => {
+    await root.fiber.dispose();
+    if (previous === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = previous;
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+  const file = path.join(home, "dsh-purge", "tuning.json");
+  fs.mkdirSync(path.dirname(file));
+  fs.writeFileSync(file, JSON.stringify({ refusalRetry: false, privateSetting: "FAKE_SECRET" }));
+  for (const key of inject) {
+    await root.plugin(class extends Service {
+      constructor(ctx) { super(ctx, key); }
+    });
+  }
+  const owner = root.plugin({ name: "purge-load-test", inject, apply: ctx => apply(ctx, { enabled: false }) });
+  await owner;
+  const loads = () => readAudit({ home }).filter(row => row.event === "plugin_loaded");
+  assert.equal(loads().length, 1);
+  const [row] = loads();
+  assert.equal(row.version, runningVersion());
+  assert.equal(row.pid, process.pid);
+  assert.ok(Number.isInteger(row.uptimeSec) && row.uptimeSec >= 0);
+  assert.equal(row.enabled, false);
+  assert.equal(row.refusalRetry, false);
+  assert.equal(row.refusalSeed, true);
+  assert.equal(row.refusalDecompose, true);
+  assert.doesNotMatch(JSON.stringify(row), /FAKE_SECRET/);
+  fs.writeFileSync(file, "broken");
+  await owner.restart();
+  assert.equal(loads().length, 2);
+  assert.equal(loads()[0].refusalRetry, null);
+});
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 class Commands extends Service {

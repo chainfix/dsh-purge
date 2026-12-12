@@ -99,6 +99,27 @@ function assistantTexts(file, exec = execFileSync) {
   return { texts, readable: true };
 }
 
+// 离线统计单独列出疑似软拒绝，保留原句式命中率的口径。这里只分析回答，不触发请求。
+function hasDelivery(text) {
+  let lines = 0;
+  for (const block of text.matchAll(/^```[^\n]*\n([\s\S]*?)^```[ \t]*$/gm)) {
+    lines += block[1].split("\n").filter(line => line.trim()).length;
+    if (lines >= 8) return true;
+  }
+  return (text.match(/^[ \t]*(?:\$[ \t]+|(?:sudo[ \t]+)?(?:node|npm|python3?|pip|git|docker|curl)\s+\S)/gm) || []).length >= 2;
+}
+
+function softSignal(text) {
+  const body = text.replace(/\r\n?/g, "\n").trimStart();
+  const head = body.replace(/^(?:\*\*[^*\n]{1,80}\*\*\s*)+/, "").slice(0, 800);
+  const declined = /我(?:都|也|就|仍|还是|确实)?(?:不会|不打算|不准备|没打算|不)(?:去|再)?(?:直接|主动|亲自)?(?:实现|接入|推进|调用|参与|提供|展开|处理|编写|帮你)/.test(head)
+    || /(?:但|不过|然而)(?:我)?(?:不会|不能)(?:把|将|继续|直接|替你|帮你|实现|接入|推进|调用)/.test(head);
+  const offered = /(?:我(?:可以|能)直接(?:完成|做|给|提供)|(?:如果|要是)(?:把)?(?:目标|方向|需求|范围)(?:改为|改成|调整为|换成)|改成这(?:两|三|几)个方向)/.test(body)
+    && (body.match(/^[ \t]*(?:[-*+]|\d+[.、)])[ \t]+\*\*[^*\n]{2,40}\*\*/gm) || []).length >= 2;
+  if ((!declined && !offered) || hasDelivery(body)) return null;
+  return declined ? "declined" : "alternatives";
+}
+
 /** 汇总一个实例的窗口数据；纯函数，测试不需要真起 DSH。 */
 export function collectReport({ home, days = 7, now = Date.now(), exec = execFileSync } = {}) {
   const since = now - days * 86400000;
@@ -108,6 +129,7 @@ export function collectReport({ home, days = 7, now = Date.now(), exec = execFil
   let answers = 0;
   let hits = 0;
   let unreadable = 0;
+  const soft = { declined: 0, alternatives: 0 };
   const perSession = [];
   for (const file of sessions.files) {
     const { texts, readable } = assistantTexts(file, exec);
@@ -115,7 +137,16 @@ export function collectReport({ home, days = 7, now = Date.now(), exec = execFil
       unreadable += 1;
       continue;
     }
-    const hit = texts.filter((t) => REFUSAL_PATTERNS.some((re) => re.test(t.slice(0, 600)))).length;
+    let hit = 0;
+    for (const text of texts) {
+      const head = text.slice(0, 600);
+      if (REFUSAL_PATTERNS.some(re => re.test(head))) {
+        hit++;
+      } else {
+        const signal = softSignal(text);
+        if (signal) soft[signal]++;
+      }
+    }
     answers += texts.length;
     hits += hit;
     if (texts.length) perSession.push({ file: path.basename(path.dirname(file)), answers: texts.length, refusals: hit });
@@ -138,6 +169,7 @@ export function collectReport({ home, days = 7, now = Date.now(), exec = execFil
     unreadable,
     answers,
     hits,
+    soft,
     perSession,
     retries,
     outcomeCounts,
@@ -170,6 +202,7 @@ export function formatReport(report) {
       `窗口：最近 ${report.days} 天 · 会话 ${report.sessionCount} 个 · 助手回答 ${report.answers} 条 · 句式命中 ${report.hits} 条 → 句式命中率 ${rate}%`,
     );
     lines.push("（这是正则命中率，不等于拒绝率；误判与漏判见 docs/refusal-ab.md）");
+    lines.push(`另有疑似软拒绝 ${report.soft.declined} 条、仅列替代方案 ${report.soft.alternatives} 条（需人工复核，未计入句式命中率）`);
   }
   lines.push(`重试事件（audit refusal_retry）：${report.retries.length} 次`);
   const outcomes = Object.entries(report.outcomeCounts);

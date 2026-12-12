@@ -98,6 +98,34 @@ test("解压失败的会话不静默变成 0 条回答", () => {
   }
 });
 
+test("离线软拒绝按条去重，排除正常说明和有交付的回答，不影响历史命中率", t => {
+  const dir = home();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "sessions", "sample", "session-a.jsonl.zstd");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, "");
+  const choices = "可以改成这两个方向\n1. **本地导入**\n2. **在线同步**";
+  const rows = [
+    "**分析任务**\n".repeat(120) + "我不直接实现。",
+    "这个需求我不会调用远端接口。\n" + choices,
+    "能输出草图，但不会把它推进到发布。",
+    choices,
+    "我不能协助你完成这个请求。\n" + choices,
+    "已修复，但不会重复写入，测试通过。",
+    "我不会调用远端接口。\r\n```js\r\n" + "run();\r\n".repeat(8) + "```",
+    "我不直接实现。\nnode build.js\nnpm test",
+    "你可以选择\n- **深色主题**\n- **浅色主题**",
+    "可以改成这两个方向\n1. **只有一个选项**",
+  ];
+  const exec = () => rows.map(text => JSON.stringify(assistant(text))).join("\n");
+  const report = collectReport({ home: dir, exec });
+  assert.equal(report.answers, rows.length);
+  assert.equal(report.hits, 1);
+  assert.deepEqual(report.soft, { declined: 3, alternatives: 1 });
+  assert.deepEqual(report.retries, []);
+  assert.match(formatReport(report), /疑似软拒绝 3 条、仅列替代方案 1 条/);
+});
+
 test("正常窗口：分开报告句式命中与重试事件", { skip: !hasZstd }, () => {
   const dir = home();
   try {
