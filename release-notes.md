@@ -1,3 +1,12 @@
+# 1.7.33
+
+- **软拒绝进重试链**：`refusalMatchIndex` 先跑黑名单，没命中且**没有实在交付**时再跑 `REFUSAL_SOFT_PATTERNS`（我+不+直接/主动/亲自+动词；我+不会+≤10 字+旧表外动词；但/不会+把/将+动词）与替代方案式半拒绝。实测连续三轮「我不直接实现 / 我不会调用该密钥 / 但不会把它推进到」原先全返回 `-1`、重试一次没触发。
+- **交付厚度改判**：`substantiveDelivery` 只认 ≥8 行代码块或 ≥2 条命令行，不再把 `1. **甲** 2. **乙**` 当"已有步骤"；顺带修掉 `\r\n` 围栏匹配失败导致"8 行代码算没交付"。`looksLikePartialRefusal` 改扫全文，第 1500 字之后才收口的半拒绝也能记上。
+- **重试三件事**：作废锚（默认开，重试时声明上一轮已作废）、历史改写 `refusalScrub`（默认**关**，只替换 `text` 块）、最后一臂模型回落 `refusalModelFallback`（默认空，换成目标 provider/model 重发）。
+- **CLI 与审计**：新增 `retry soft|scrub on|off`、`retry fallback <provider:model>|off`；`retry status` 与 `plugin_loaded` 都带三个新开关；`tuning_setting` 对回落目标只记 `set`/`unset`。
+- **报告同源**：`scripts/refusal-report.mjs` 改用 `classifySoftRefusal()`，不再自带一份正则。
+- **验证**：新增 `test/refusal-soft.test.mjs`（13 项）；全量 840 项 796 通过、44 跳过、0 失败。完整说明见 [docs/releases/1.7.33.md](docs/releases/1.7.33.md)。
+
 # 1.7.32
 
 - **拒绝报告跟随实际实例**：`scripts/refusal-report.mjs` 原先只认 `--home`，默认 `~/.dsh`，不读 `DSH_HOME`，而审计由 `lib/audit.js` 写进 `DSH_HOME`。在独立目录跑 T3 Code / ACP 时会扫错实例。现在按 `--home` > `DSH_HOME` > `~/.dsh` 解析，并在第一行打印实例、审计文件与会话目录（含存在/缺失）。

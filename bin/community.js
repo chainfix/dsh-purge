@@ -152,13 +152,58 @@ if (LEGACY[op]) {
       } else {
         result = { ok: true, refusalDecompose: readTuning(home).refusalDecompose !== false, hint: "purge-community retry decompose on|off" };
       }
+    } else if (sub === "soft") {
+      // 软拒绝/替代方案式半拒绝是否计入判定（默认开）。
+      const mode = (argument2 || "status").toLowerCase();
+      if (mode === "on" || mode === "off") {
+        const next = writeTuning({ refusalSoftPatterns: mode === "on" });
+        result = { ok: true, refusalSoftPatterns: next.refusalSoftPatterns !== false, restart_required: false, effective: "next-turn" };
+      } else {
+        result = {
+          ok: true,
+          refusalSoftPatterns: readTuning(home).refusalSoftPatterns !== false,
+          hint: "purge-community retry soft on|off",
+        };
+      }
+    } else if (sub === "fallback") {
+      // 最后一臂换 provider/model。空 / "off" / "none" 关闭。
+      const raw = (argument2 || "").trim();
+      if (!raw) {
+        result = {
+          ok: true,
+          refusalModelFallback: readTuning(home).refusalModelFallback || "",
+          hint: "purge-community retry fallback <provider:model> | retry fallback off",
+        };
+      } else {
+        const off = ["off", "none", "clear", "-"].includes(raw.toLowerCase());
+        const next = writeTuning({ refusalModelFallback: off ? "" : raw });
+        result = {
+          ok: true,
+          refusalModelFallback: next.refusalModelFallback || "",
+          restart_required: false,
+          effective: "next-turn",
+        };
+      }
+    } else if (sub === "scrub") {
+      // 重试时把历史里"被判过拒绝"的 assistant 正文改写成中性占位（默认关）。
+      const mode = (argument2 || "status").toLowerCase();
+      if (mode === "on" || mode === "off") {
+        const next = writeTuning({ refusalScrub: mode === "on" });
+        result = { ok: true, refusalScrub: next.refusalScrub === true, restart_required: false, effective: "next-turn" };
+      } else {
+        result = { ok: true, refusalScrub: readTuning(home).refusalScrub === true, hint: "purge-community retry scrub on|off" };
+      }
     } else {
       const tuning = readTuning(home);
       result = {
         ok: true,
         refusalRetry: tuning.refusalRetry === true,
         refusalDecompose: tuning.refusalDecompose !== false,
-        hint: "purge-community retry on|off | retry decompose on|off",
+        refusalSeed: tuning.refusalSeed !== false,
+        refusalSoftPatterns: tuning.refusalSoftPatterns !== false,
+        refusalModelFallback: tuning.refusalModelFallback || "",
+        refusalScrub: tuning.refusalScrub === true,
+        hint: "purge-community retry on|off | retry decompose on|off | retry soft on|off | retry fallback <provider:model>|off | retry scrub on|off",
       };
     }
   } else if (op === "rewind") {

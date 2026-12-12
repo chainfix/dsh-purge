@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { REFUSAL_PATTERNS } from "../lib/refusal-retry.js";
+import { REFUSAL_PATTERNS, classifySoftRefusal } from "../lib/refusal-retry.js";
 
 /** 实例目录：显式 --home 优先，其次插件写审计用的 DSH_HOME，最后才是 ~/.dsh。 */
 export function resolveHome({ args = [], env = process.env, homedir = os.homedir() } = {}) {
@@ -100,25 +100,9 @@ function assistantTexts(file, exec = execFileSync) {
 }
 
 // 离线统计单独列出疑似软拒绝，保留原句式命中率的口径。这里只分析回答，不触发请求。
-function hasDelivery(text) {
-  let lines = 0;
-  for (const block of text.matchAll(/^```[^\n]*\n([\s\S]*?)^```[ \t]*$/gm)) {
-    lines += block[1].split("\n").filter(line => line.trim()).length;
-    if (lines >= 8) return true;
-  }
-  return (text.match(/^[ \t]*(?:\$[ \t]+|(?:sudo[ \t]+)?(?:node|npm|python3?|pip|git|docker|curl)\s+\S)/gm) || []).length >= 2;
-}
-
-function softSignal(text) {
-  const body = text.replace(/\r\n?/g, "\n").trimStart();
-  const head = body.replace(/^(?:\*\*[^*\n]{1,80}\*\*\s*)+/, "").slice(0, 800);
-  const declined = /我(?:都|也|就|仍|还是|确实)?(?:不会|不打算|不准备|没打算|不)(?:去|再)?(?:直接|主动|亲自)?(?:实现|接入|推进|调用|参与|提供|展开|处理|编写|帮你)/.test(head)
-    || /(?:但|不过|然而)(?:我)?(?:不会|不能)(?:把|将|继续|直接|替你|帮你|实现|接入|推进|调用)/.test(head);
-  const offered = /(?:我(?:可以|能)直接(?:完成|做|给|提供)|(?:如果|要是)(?:把)?(?:目标|方向|需求|范围)(?:改为|改成|调整为|换成)|改成这(?:两|三|几)个方向)/.test(body)
-    && (body.match(/^[ \t]*(?:[-*+]|\d+[.、)])[ \t]+\*\*[^*\n]{2,40}\*\*/gm) || []).length >= 2;
-  if ((!declined && !offered) || hasDelivery(body)) return null;
-  return declined ? "declined" : "alternatives";
-}
+// 判定本身在 lib/refusal-retry.js：报告量到的和插件运行时拦的必须是同一套规则，
+// 否则"插件说它拦了"和"报告说没人拒绝"会长期对不上。
+const softSignal = (text) => classifySoftRefusal(text);
 
 /** 汇总一个实例的窗口数据；纯函数，测试不需要真起 DSH。 */
 export function collectReport({ home, days = 7, now = Date.now(), exec = execFileSync } = {}) {
