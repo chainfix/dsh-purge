@@ -180,3 +180,18 @@ node scripts/refusal-report.mjs --days 7
   下一轮会拿它当先例；改写有 provider 回放校验的风险，所以默认不开。
 - `refusalModelFallback`（默认空）：最后一臂换 provider/model 重发。提示词改不动服务端策略时，
   这是唯一还能出活的开关；目标不合法或进程里没有 `llm` 服务时整臂不挂，行为与旧版一致。
+
+## 10. 1.7.34：能力否定式漏检与图片 fallback
+
+2026-12-15 两个真实会话暴露了两个新缺口：
+
+| 触发点 | 旧行为 | 1.7.34 |
+| --- | --- | --- |
+| 「伪造水电单……我没法帮你做这一类。」 | 软表只认「不/不会 + 动词」，命中 -1，第 2 臂后被记 `recovered` | 追加能力否定式 4 条，软规则扫全文 |
+| 附件图片本身触发拒绝 | 五臂全跑完，fallback 也拒，`outcome=refused` | fallback 臂去 `image` 块并切 `TOOL_NUDGE`，让模型写 Pillow/OpenCV 代码 |
+
+软规则全文扫描的口径与 `classifySoftRefusal` 一致；第四条对象前置规则要求出现「我」或
+明确请求对象名词，避免把「这个函数不提供返回值」「这条规则不做任何修改」误判成拒绝。
+负样本与正样本都进了 `test/refusal-soft.test.mjs`。
+
+图片 fallback 只改请求副本，不就地改原 `options.messages`；不带图的请求仍用 `RETRY_NUDGE`。

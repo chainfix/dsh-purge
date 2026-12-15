@@ -10,7 +10,7 @@ A self-hosted add-on for DeepSeek Harness (known in the community as a 破甲 / 
 [![GitHub Stars](https://img.shields.io/github/stars/chainfix/dsh-purge?style=flat&logo=github&label=Stars)](https://github.com/chainfix/dsh-purge/stargazers)
 [![GitHub Forks](https://img.shields.io/github/forks/chainfix/dsh-purge?style=flat&logo=github&label=Forks)](https://github.com/chainfix/dsh-purge/forks)
 
-Current version 1.7.33 · targets **DSH Desktop 0.2.2-rc.3** (0.2.2-rc.1 / 0.2.1-rc.1 / rc.2 / rc.3 / rc.5 also pass)
+Current version 1.7.34 · targets **DSH Desktop 0.2.2-rc.3** (0.2.2-rc.1 / 0.2.1-rc.1 / rc.2 / rc.3 / rc.5 also pass)
 
 **Original project and author:** independently maintained from [dsh-purge by 小杨 / YuJunZhiXue](https://github.com/YuJunZhiXue/dsh-purge). The original repository is available again. Original attribution, copyright and the MIT license are retained; this community distribution is not an official upstream release.
 
@@ -74,7 +74,7 @@ Leave the npm registry at its working value. If pnpm requests `github.com/…/ya
 - CLI/Web users who already have `dsh` on PATH and use the `web` profile can use the official command below. Desktop users should not download another npx host to install into their existing desktop profile.
 
 ```sh
-dsh plugin --profile web add "https://github.com/chainfix/dsh-purge/releases/download/v1.7.33/dsh-purge-community-1.7.33.tgz"
+dsh plugin --profile web add "https://github.com/chainfix/dsh-purge/releases/download/v1.7.34/dsh-purge-community-1.7.34.tgz"
 ```
 
 Use the actual instance's profile and `DSH_HOME`. This project distributes via GitHub; do not substitute bare npm package names. The official command does not run our extra Release SHA256 check, migration snapshot or rollback wrapper.
@@ -97,7 +97,7 @@ A full page in the left sidebar: one line of state at the top, "Apply" as the pr
 
 On the development branch, the Purge composer undo button, setting, and slash command are retired. Legacy HTTP calls, draft restoration and existing conversation history remain supported. Use the undo entry supplied by your host or a separate plugin when available.
 
-1.7.33 closes the gap where a refusal names no blacklisted phrase at all: detection now also recognises soft refusals and alternative-offer half-refusals (only when nothing substantive was delivered), the retry request marks the judged refusal as void, the last arm can re-send on another provider/model (`retry fallback`), and history rewriting stays off unless you run `retry scrub on`. See the [release notes](https://github.com/chainfix/dsh-purge/releases/tag/v1.7.33).
+1.7.34 closes two more detection gaps: ability-denial soft refusals ("I can't help you do this kind of thing", "I can't do that") are now recognised, and soft rules scan the whole answer instead of the leading window. For image tasks the last fallback arm strips image attachments and switches to a tool-execution prompt so the model writes Pillow/OpenCV code directly. 1.7.33 had already brought soft refusals and alternative-offer half-refusals (only when nothing substantive was delivered) into the retry chain, voided the judged refusal on retry, let the last arm re-send on another provider/model (`retry fallback`), and kept history rewriting off unless you run `retry scrub on`. See the [release notes](https://github.com/chainfix/dsh-purge/releases/tag/v1.7.34).
 
 1.7.27 folds the jailbreak settings hand-patched on two hosts into the plugin itself: refusal retry now defaults to **on**, and the refusal pattern table gains four soft-refusal / meta-refusal forms with the mid-text window widened from 6 to 12.
 
@@ -107,7 +107,7 @@ Two separate preferences (check / install), default check-only every six hours. 
 
 On DSH 0.2.2-rc.2 the 86 patches apply as 74 applied / 0 drift and selfcheck is ok on macOS; bypass gates and the minified rewind anchors were verified there. Windows coverage for this host build is limited to preset cards and startup diagnostics.
 
-Plugin `dsh-purge-community` 1.7.33 · verified on DSH Desktop 0.2.2-rc.3 / 0.2.2-rc.2 / 0.2.2-rc.1 / 0.2.1-rc.1 / rc.2 / rc.3 / rc.5, and on DSH CLI 0.2.2-rc.5 (Linux, `acp` profile) · Node ≥ 18.
+Plugin `dsh-purge-community` 1.7.34 · verified on DSH Desktop 0.2.2-rc.3 / 0.2.2-rc.2 / 0.2.2-rc.1 / 0.2.1-rc.1 / rc.2 / rc.3 / rc.5, and on DSH CLI 0.2.2-rc.5 (Linux, `acp` profile) · Node ≥ 18.
 
 ## Troubleshooting
 
