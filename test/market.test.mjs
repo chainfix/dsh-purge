@@ -39,15 +39,31 @@ test("the install manifest pins the package archive to its own release tag", asy
   assert.equal(SOURCE_REPO, owner, "lib/update-net.js 的 SOURCE_REPO 须与 repository.url 一致");
 });
 
-test("every host the manifest calls compatible is in the verified-anchors list", async () => {
+test("every host the manifest calls compatible is in the verified-anchors list or the tested rc path", async () => {
   const { readFile } = await import("node:fs/promises");
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
   const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
-  const { QUALIFIED_HOST_VERSIONS } = await import("../lib/community.js");
-  // package.json 的 dshReleases 是对外声明的兼容性，QUALIFIED_HOST_VERSIONS 是
-  // “锚点已逐条回归”的白名单。两者曾分叉：声明了 rc.5 兼容，自检却报 unverified。
-  for (const [version, label] of Object.entries(pkg.dsh.compatibility.dshReleases)) {
-    if (label === "compatible")
-      assert.ok(QUALIFIED_HOST_VERSIONS.includes(version),
-        `dshReleases 声明 ${version} compatible，但不在 QUALIFIED_HOST_VERSIONS 内`);
+  const { QUALIFIED_HOST_VERSIONS, compatibility } = await import("../lib/community.js");
+  // 上游 1.7.34+ / 1.8.10 起，0.3.0-rc.2 / rc.3 由 compatibility() 的 desktopRc / webRc
+  // 平台白名单单独放行，不在 QUALIFIED_HOST_VERSIONS 里；其余 compatible 声明必须命中白名单。
+  const platformGated = new Set(["0.3.0-rc.2", "0.3.0-rc.3"]);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "purge-market-"));
+  try {
+    for (const [version, label] of Object.entries(pkg.dsh.compatibility.dshReleases)) {
+      if (label !== "compatible" || QUALIFIED_HOST_VERSIONS.includes(version)) continue;
+      assert.ok(platformGated.has(version), `dshReleases 声明 ${version} compatible，但不在 QUALIFIED_HOST_VERSIONS 内`);
+      const aiBase = path.join(home, version);
+      fs.mkdirSync(path.join(aiBase, "dsh-agent-instructions", "lib"), { recursive: true });
+      for (const name of ["dsh-agent-loop", "dsh-system-prompt", "dsh"]) {
+        fs.mkdirSync(path.join(aiBase, name), { recursive: true });
+        fs.writeFileSync(path.join(aiBase, name, "package.json"),
+          JSON.stringify({ name: "@deepseek-ai/" + name, version }));
+      }
+      assert.equal(compatibility(aiBase).qualified, true, `${version} 应通过 compatibility() 的 Web rc 白名单`);
+    }
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
   }
 });

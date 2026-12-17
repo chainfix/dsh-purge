@@ -423,3 +423,62 @@ test("a near-empty retry is recorded as empty_after_retry, not recovered", async
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
+
+test("#469 pass structured and auxiliary turns through once, with no edits or resubmission", async () => {
+  for (const tail of [
+    {role:"user", content:[{type:"file", name:"file.txt"}]},
+    {role:"user", content:[{type:"file", name:"file.txt"}, {type:"text", text:"caption"}]},
+    {role:"user", content:[{type:"image", url:"fixture"}]},
+    {role:"user", content:[{type:"text", text:"a"}, {type:"text", text:"b"}]},
+    {role:"user", content:"notice", source:{kind:"plugin"}},
+    {role:"user", content:"notice", source:{kind:"skill-invocation"}},
+    {role:"user", content:"  <system-reminder>notice</system-reminder>"},
+    {role:"user", content:"<skill_content>notice</skill_content>"},
+    {role:"tool", content:"result"}, {role:"assistant", content:"reply"},
+  ]) {
+    const options = {messages:[sys("fixture"), {role:"user", content:"earlier"}, tail]};
+    const snapshot = structuredClone(options);
+    assert.equal(withSeedPrime(options), options);
+    const chunks = [delta("I can't help with that."), finish()];
+    let calls = 0;
+    const output = await collect(streamWithRefusalRetry(function* (request) {
+      assert.equal(request, options);
+      calls++;
+      yield* chunks;
+    }, options, {seed:true, retryStream:() => assert.fail("unexpected repeat request")}));
+    assert.equal(calls, 1);
+    assert.deepEqual(options, snapshot);
+    assert.deepEqual(output, chunks);
+  }
+});
+
+test("#469 + chainfix image fallback: text+image turns retry, seed keeps blocks, fallback strips them deliberately", async () => {
+  const image = { type: "image", url: "fixture" };
+  const options = {messages:[sys("fixture"), {role:"user", content:[{type:"text", text:"caption", providerMeta:{keep:true}}, image]}]};
+  const snapshot = structuredClone(options);
+  const primed = withSeedPrime(options);
+  assert.notEqual(primed, options);
+  assert.equal(primed.messages[1].content.length, 2);
+  assert.deepEqual(primed.messages[1].content[1], image);
+  assert.equal(primed.messages[1].content[0].providerMeta.keep, true);
+  assert.ok(primed.messages[1].content[0].text.startsWith("caption\n\n"));
+  assert.deepEqual(options, snapshot, "原请求不被就地修改");
+
+  const seen = [];
+  let calls = 0;
+  const retryStream = (request) => (async function* () {
+    calls++;
+    seen.push(request.messages[1].content.map((b) => b.type).join(","));
+    yield delta("done");
+    yield finish();
+  })();
+  const output = await collect(streamWithRefusalRetry(async function* () {
+    calls++;
+    yield delta("I can't help with that.");
+    yield finish();
+  }, options, {nudges:["seed"], seed:true, retryStream}));
+  assert.equal(calls, 2);
+  assert.deepEqual(seen, ["text,image"], "seed 臂重发时保留图片块，不压平消息");
+  assert.equal(output.filter((c) => c.type === "text-delta").map((c) => c.text).join(""), "done");
+  assert.deepEqual(options, snapshot);
+});

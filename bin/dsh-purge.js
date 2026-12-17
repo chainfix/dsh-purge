@@ -1,5 +1,8 @@
 #!/usr/bin/env node
 
+import { operationErrors } from "../lib/restore-host.mjs";
+import { runtimeIssue } from "../lib/windows-runtime-check.mjs";
+import { manualApplyProfileError } from "../lib/manual-apply-profile.js";
 import * as core from "../lib/core.js";
 import * as rules from "../lib/rules.js";
 
@@ -23,6 +26,9 @@ function printStatus(state) {
   out.push(`  shim 目录      ${state.shim_dir || "未定位 / not found"}`);
   out.push(`  备份 / backup  ${state.has_backup ? "有 / yes" : "无 / no"}`);
   out.push(`  注入文件       ${state.override_path}`);
+  for (const row of state.liangshen_prompt?.files || []) out.push(["  梁神提示词",row.status,row.file,row.error].filter(Boolean).join(" "));
+  if (state.host_layout) out.push("  运行入口证据   " + state.host_layout.note);
+  if (state.asar_handoff?.phase === "failed") out.push("  换包失败，磁盘计数不能确认已加载 " + (state.asar_handoff.detail || ""));
   out.push(`  注入状态       ${state.override_status}`);
   out.push("");
   out.push(`  补丁 ${state.patches_applied}/${core.ALL_PATCHES.length} 已清洗, ${state.patches_pending} 待清洗`);
@@ -60,10 +66,22 @@ export async function main(args = process.argv.slice(2), dependencies = {}) {
   console.log("");
 
   if (mode === "--apply") {
+    const {profileRuntimeOnly} = await import("../lib/profile-scope.mjs");
+    if (profileRuntimeOnly(state.dsh_home)) {
+      console.error("[ERROR] 白名单模式下不能应用共享宿主补丁。");
+      process.exitCode = 1;
+      return;
+    }
     let failed = false;
     if (!state.ai_base) {
       console.log("[ERROR] " + hostCore.missingAiBaseMessage());
       process.exit(1);
+    }
+    const profileError = manualApplyProfileError(state) || runtimeIssue(state)?.error;
+    if (profileError) {
+      console.error("[ERROR] " + profileError);
+      process.exitCode = 1;
+      return;
     }
     // 面板的 apply 会过 commitOverrideOnApply 把加密槽落盘（lib/index.js 的 HTTP 路由），
     // CLI 这条早先没有。于是「装了但没在面板点过应用」的人拿不到 prompt-inject.md，
@@ -92,6 +110,7 @@ export async function main(args = process.argv.slice(2), dependencies = {}) {
     const flashHost = hosts[0]?.aiBase || state.ai_base;
     const flash = hostCore.silenceCmdFlash(flashHost);
     console.log(`  cmd-flash=${flash.entry} phase-1=${flash.phase1} ok=${flash.ok}`);
+    for (const row of flash.liangshenDetails?.files || []) console.log(["  梁神提示词",row.status,row.file,row.error].filter(Boolean).join(" "));
     if (flash.ok === false) failed = true;
     if (hosts.length > 1) {
       console.log(`  多宿主 / multi-host: ${hosts.length} 份 @deepseek-ai 已清洗`);
@@ -100,9 +119,11 @@ export async function main(args = process.argv.slice(2), dependencies = {}) {
       ? "  - 使用当前规则集，不改写提示词文件"
       : seeded.action === "seed_default" || seeded.action === "refresh_default"
         ? `  ✓ 提示词已写入 ${state.override_path}（${seeded.action}）`
-        : seeded.action === "keep"
-          ? `  - 提示词文件保持现状（${seeded.reason === "user_custom" ? "用户自改" : "已是默认"}）`
-          : `  ⚠ 提示词落盘 ${seeded.action}${seeded.reason ? " / " + seeded.reason : ""}`);
+        : seeded.action === "current" || seeded.action === "keep"
+          ? "  - 提示词文件保持现状（已是默认）"
+          : seeded.action === "kept_user_custom"
+            ? "  - 提示词文件保持现状（用户自改）"
+            : `  ⚠ 提示词落盘 ${seeded.action}${seeded.reason ? " / " + seeded.reason : ""}`);
     if (state.shim_dir) {
       const r = await hostCore.patchShim(state.shim_dir);
       for (const [fname, st] of Object.entries(r)) {
@@ -123,14 +144,21 @@ export async function main(args = process.argv.slice(2), dependencies = {}) {
   } else if (mode === "--revert") {
     let failed = false;
     if (state.ai_base || hostCore.enumeratePatchAiBases().length) {
-      const { reverted, errors } = await hostCore.revertAllHosts();
+      const { reverted, errors } = await hostCore.revertAllHosts({verifyRestore:true});
       if (errors.length) failed = true;
       for (const p of reverted) console.log(`  ✓ 已还原 / Reverted ${p}`);
       for (const [p, e] of errors) console.log(`  ⚠ 还原失败 ${p}: ${e}`);
       if (reverted.length === 0) console.log("  - 没有补丁备份可还原 / no patch backup");
+    } else {
+      console.error("未找到可还原的 DSH 宿主");
+      failed = true;
     }
     if (state.shim_dir) {
       const r = await hostCore.revertShim(state.shim_dir);
+      for (const detail of operationErrors(r, state.shim_dir)) {
+        console.error(detail);
+        failed = true;
+      }
       for (const [fname, st] of Object.entries(r)) {
         if (typeof st === "string" && /^error:/.test(st)) failed = true;
         if (st === "reverted" || st === "stripped_inject") console.log(`  ✓ shim ${fname}: ${st}`);
