@@ -123,3 +123,20 @@ test('最新版优先从 releases.atom 解析，匿名 API 限额不再挡住安
  assert.equal(result.version,version);
  assert(!seen.some(url=>url.includes('api.github.com')),'atom 解析成功时不应再请求 api.github.com');
 });
+
+test('atom 已列出新 tag 但 Release 资产未发布时，回退到 feed 里下一个已发布版本',async t=>{
+ const f=fixture(t),seen=[],logs=[],newer='1.9.0';
+ const atom=`<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom"><entry><id>tag:github.com,2008:Repository/1/v${newer}</id><link rel="alternate" type="text/html" href="https://github.com/chainfix/dsh-purge/releases/tag/v${newer}"/></entry><entry><id>tag:github.com,2008:Repository/1/v${version}</id><link rel="alternate" type="text/html" href="https://github.com/chainfix/dsh-purge/releases/tag/v${version}"/></entry></feed>`;
+ const request=async url=>{
+  seen.push(url);
+  if(url.includes('releases.atom')) return new Response(atom);
+  if(url.includes(`releases/download/v${newer}/`)) return new Response('',{status:404});
+  return f.request(url);
+ };
+ const result=await bootstrapInstall({...f,request,dryRun:true,log:m=>logs.push(m)});
+ assert.equal(result.version,version);
+ assert(seen.some(url=>url.includes(`releases/download/v${newer}/`)),'先尝试 atom 解析出的新版本');
+ assert(seen.some(url=>url.includes(`releases/download/v${version}/`)),'新版本资产 404 后尝试 feed 里的下一个版本');
+ assert(!seen.some(url=>url.includes('api.github.com')),'回退不依赖匿名 API');
+ assert(logs.some(m=>m.includes(`trying Purge Community ${version}`)));
+});

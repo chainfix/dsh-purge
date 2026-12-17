@@ -364,12 +364,20 @@ export function prepareLinuxHost(cli, { userHome = os.homedir(), log = console.l
   return { cli: targetCli, copied: true, launcher, aiBase: path.join(target, "node_modules/@deepseek-ai"), activate };
 }
 
-async function latestVersionFromAtom({ download, request, log }) {
+async function versionsFromAtom({ download, request, log }) {
   const atom = (await downloadReleaseFile(`https://github.com/${repo}/releases.atom`, 1024 * 1024, { ...download, request, log, stage: "metadata", accept: "application/atom+xml" })).toString("utf8");
-  const match = /releases\/tag\/(v\d+\.\d+\.\d+)/.exec(atom) || /<id>tag:github\.com,2008:Repository\/\d+\/(v\d+\.\d+\.\d+)<\/id>/.exec(atom);
-  const version = match ? match[1].replace(/^v/, "") : "";
-  if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error("Latest release metadata is unreadable");
-  return version;
+  const versions = [];
+  const add = (raw) => {
+    const version = String(raw || "").replace(/^v/, "");
+    if (/^\d+\.\d+\.\d+$/.test(version) && !versions.includes(version)) versions.push(version);
+  };
+  // Feed entries are newest first. A just-pushed tag can appear in the feed before
+  // its GitHub Release assets exist, so keep every candidate and fall back on 404.
+  for (const match of atom.matchAll(/releases\/tag\/(v\d+\.\d+\.\d+)/g)) add(match[1]);
+  if (!versions.length)
+    for (const match of atom.matchAll(/<id>tag:github\.com,2008:Repository\/\d+\/(v\d+\.\d+\.\d+)<\/id>/g)) add(match[1]);
+  if (!versions.length) throw Error("Latest release metadata is unreadable");
+  return versions;
 }
 
 export async function bootstrapInstall(options = {}) {
@@ -387,20 +395,25 @@ export async function bootstrapInstall(options = {}) {
   let version = options.version || (local ? /^dsh-purge-community-(\d+\.\d+\.\d+)\.tgz$/.exec(path.basename(options.archiveFile))?.[1] : undefined);
   if (local && !version) throw Error("Specify --version for this local archive");
   let release = null;
+  let atomVersions = [];
+  const fetchLatestRelease = async () => {
+    const meta = JSON.parse((await downloadReleaseFile(`https://api.github.com/repos/${repo}/releases/latest`, 1024 * 1024, { ...download, request, log, stage: "metadata" })).toString("utf8"));
+    if (meta.draft || meta.prerelease) throw Error("Latest release is not stable");
+    return meta;
+  };
   if (!version) {
     // 先用 github.com 的 releases.atom 定最新版：它不走 api.github.com，不会因为
     // 共享出口 IP 的匿名 API 限额直接 403（Actions 的 macOS runner 实测会）。
     // atom 拿不到（被代理拦、解析不到）再退回 API。
-    version = await latestVersionFromAtom({ download, request, log }).catch(() => "");
+    atomVersions = await versionsFromAtom({ download, request, log }).catch(() => []);
+    version = atomVersions[0] || "";
     if (!version) {
-      release = JSON.parse((await downloadReleaseFile(`https://api.github.com/repos/${repo}/releases/latest`, 1024 * 1024, { ...download, request, log, stage: "metadata" })).toString("utf8"));
-      if (release.draft || release.prerelease) throw Error("Latest release is not stable");
+      release = await fetchLatestRelease();
       version = String(release.tag_name || "").replace(/^v/, "");
     }
   }
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error("Invalid release version");
-  const filename = `dsh-purge-community-${version}.tgz`;
-  const base = `https://github.com/${repo}/releases/download/v${version}`;
+  let filename = `dsh-purge-community-${version}.tgz`;
   // 私有仓库按可见性鉴权，而 github.com/.../releases/download 要的是浏览器会话：
   // 带 Bearer 头实测也是 404，且连重定向都没有。只有 API 资产端点认令牌，
   // 所以有令牌时改走 releases/assets/<id>（Accept: application/octet-stream，
@@ -408,7 +421,7 @@ export async function bootstrapInstall(options = {}) {
   // 无令牌时保持上游的公开下载链接，不为公开仓库多花一次请求。
   const viaApi = Object.keys(releaseAuth()).length > 0;
   const assetUrl = async (name) => {
-    if (!viaApi) return `${base}/${name}`;
+    if (!viaApi) return `https://github.com/${repo}/releases/download/v${version}/${name}`;
     const meta = release || JSON.parse((await downloadReleaseFile(
       `https://api.github.com/repos/${repo}/releases/tags/v${version}`, 1024 * 1024,
       { ...download, request, log, stage: "metadata" })).toString("utf8"));
@@ -417,10 +430,40 @@ export async function bootstrapInstall(options = {}) {
     return `https://api.github.com/repos/${repo}/releases/assets/${asset.id}`;
   };
   const assetOptions = viaApi ? { accept: "application/octet-stream" } : {};
-  log(`${local ? "Verifying local" : "Downloading"} Purge Community ${version}...`);
-  if (local && fs.statSync(options.archiveFile).size > 50 * 1024 * 1024) throw Error("Release file too large");
-  const archive = local ? fs.readFileSync(options.archiveFile) : await downloadReleaseFile(await assetUrl(filename), 50 * 1024 * 1024, { ...download, ...assetOptions, request, log, stage: "archive", budget: archiveDownloadBudget() });
-  const sums = local ? `${options.sha256}  ${filename}\n` : (await downloadReleaseFile(await assetUrl("SHA256SUMS.txt"), 64 * 1024, { ...download, ...assetOptions, request, log, stage: "checksum" })).toString("utf8");
+  const downloadArchiveAndSums = async () => {
+    const body = local ? fs.readFileSync(options.archiveFile) : await downloadReleaseFile(await assetUrl(filename), 50 * 1024 * 1024, { ...download, ...assetOptions, request, log, stage: "archive", budget: archiveDownloadBudget() });
+    const sumText = local ? `${options.sha256}  ${filename}\n` : (await downloadReleaseFile(await assetUrl("SHA256SUMS.txt"), 64 * 1024, { ...download, ...assetOptions, request, log, stage: "checksum" })).toString("utf8");
+    return { body, sumText };
+  };
+  let archive, sums;
+  if (local) {
+    log(`Verifying local Purge Community ${version}...`);
+    if (fs.statSync(options.archiveFile).size > 50 * 1024 * 1024) throw Error("Release file too large");
+    ({ body: archive, sumText: sums } = await downloadArchiveAndSums());
+  } else {
+    // atom feed 会把刚推的 tag 排在前面，但对应的 Release 资产还没上传（发布流程本身
+    // 还在等测试通过）；资产 404 时依次尝试 feed 里的下一个已发布版本，不依赖匿名 API。
+    const candidates = options.version ? [version] : (atomVersions.length ? atomVersions : [version]);
+    let lastError = null;
+    for (const candidate of candidates) {
+      if (candidate !== version) {
+        version = candidate;
+        release = null;
+        filename = `dsh-purge-community-${version}.tgz`;
+        log(`Release assets for the previous candidate are not published yet; trying Purge Community ${version}...`);
+      }
+      log(`Downloading Purge Community ${version}...`);
+      try {
+        ({ body: archive, sumText: sums } = await downloadArchiveAndSums());
+        lastError = null;
+        break;
+      } catch (error) {
+        if (/HTTP_404/.test(String(error?.message || error))) { lastError = error; continue; }
+        throw error;
+      }
+    }
+    if (lastError) throw lastError;
+  }
   verifyChecksum(archive, sums, filename);
   if (dryRun) { log("SHA256 verified; dry run, nothing installed."); return { version, dryRun: true }; }
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "purge-installer-"));
