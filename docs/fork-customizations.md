@@ -1,10 +1,17 @@
-# chainfix fork 定制（基于上游 1.8.12）
+# chainfix fork 定制（基于上游 1.8.23）
 
-本仓库 `chainfix/dsh-purge` 是上游 `kingcharleslzy-ai/dsh-purge` 的 fork。1.8.12 起主仓先同步上游代码，再把 1.7.27–1.7.34 期间的个人定制融合进来；上游的 1.7.27–1.7.34 发行说明保留为正式历史，fork 当时的发行说明归档在 `docs/releases/fork-1.7.*.md`。
+本仓库 `chainfix/dsh-purge` 是上游 `kingcharleslzy-ai/dsh-purge` 的 fork。1.8.12 起主仓先同步上游代码，再把 1.7.27–1.7.34 期间的个人定制融合进来；上游的 1.7.27–1.8.23 发行说明保留为正式历史，fork 当时的发行说明归档在 `docs/releases/fork-1.7.*.md`。
+
+## 0. 上游同步（1.8.13–1.8.23）
+
+- 同步上游 v1.8.13–v1.8.23：DSH Desktop 0.3.0-rc.4 / rc.5 稳定版适配、Windows 安装与换包助手修复、市场索引与 SHA-256 校验、透明主题面板、环境自检、原生压缩诊断与默认归还 DSH 原生压缩等。上游 1.8.23 已使用 `probeSplitVersion` 通用探测 0.3 后续版本，本 fork 不再需要手工登记 rc.4 / rc.5 版本名单。
+- 拒答重试与上游 1.8.15 / 1.8.16 合并：宿主在真实用户消息后追加的已知提醒（`time-context` / `runtime-context` / `skill-catalog` / `agent-instructions`，且整条正文为 `<system-reminder>…</system-reminder>`）可作重试尾缀；重试只改系统提示，不改写、删除或重排历史消息。该形状跳过会改写用户正文的 seed 臂，直接走加固、虚构框架、拆分；其它附件、多模态、结构化、插件、技能调用、工具/助手或未知尾部仍原样透传一次，并记 `refusal_retry_skipped`。fork 的图片任务重试只作用于直接 user 尾巴（含 text + image 块）；提醒尾缀前的锚点仍要求纯文本用户消息。
+- 新增 `retry rescue on|off`（`refusalRetryEffort`，默认关闭）：仅在已有拒答重试中换低档并移除工具、只收纯文本；带工具历史的请求不转换。`retry soft|fallback|scrub` 与它并存。
+- 原生压缩摘要（`purpose === "compaction"`）不进入拒答重试；`refusal_shape_shadow` 仅作影子审计，不参与线上决策。
 
 ## 1. 拒答重试（`lib/refusal-retry.js`、`lib/tuning.js`、`lib/index.js`）
 
-- **默认开启**：`refusalRetry: true`、`refusalDecompose: true`、`refusalSeed: true`、`refusalSoftPatterns: true`；`refusalScrub: false`、`refusalModelFallback: ""` 默认关。`tuning.json` 的显式 `false` 优先于默认值，`purge-community retry off` 可退出。
+- **默认开启**：`refusalRetry: true`、`refusalDecompose: true`、`refusalSeed: true`、`refusalSoftPatterns: true`；`refusalScrub: false`、`refusalModelFallback: ""`、`refusalRetryEffort: ""` 默认关。`tuning.json` 的显式 `false` 优先于默认值，`purge-community retry off` 可退出。
 - **检测更宽**：硬拒绝表（窗口 `{0,6}` → `{0,12}`，补软拒绝后置收口、元拒绝收口、换包装否认、拒绝对象改写）；`REFUSAL_SOFT_PATTERNS`（程度副词式、旧表外动词式、转折式、能力否定式）；`looksLikeAlternativeOffer`（替代方案式半拒绝）；`substantiveDelivery`（≥8 行代码块或 ≥2 条命令行才算实在交付）；软规则与半拒绝改扫全文。
 - **重试臂**：`nudge → fiction → seed → decompose → fallback`。每次重试在系统提示尾部追加 `ANCHOR_NOTE`（上一轮判拒、已作废）。`seed` 臂只把“接着写”提示拼进唯一的 text 块，保留图片等非文本块，不压平消息。`fallback` 臂可换 provider/model 重发（`refusalModelFallback`）；请求带 `image`/`image_url` 时先 `withoutImageBlocks` 去图并改用 `TOOL_NUDGE`（按工具执行层身份写 Pillow/OpenCV 代码）。`refusalScrub` 打开时把历史里被判拒的 assistant 正文替换为 `SCRUB_MARK`（只动 text 块）。
 - **上游 #469 直通保护保留并扩展**：tool/assistant 尾巴、多 text 块、`file` 等结构化附件、`plugin`/`skill-invocation` 注入的 user 消息、`<system-reminder>`/`<skill_content>` 开头的文本不重试、不改写；上游“单 text 块”之外额外放行“一个 text 块 + 若干 image/image_url 块”，用于图片任务 fallback。
@@ -30,5 +37,5 @@
 
 ## 5. 兼容与验证
 
-- 宿主兼容以上游 1.8.12 为准（DSH Desktop 0.3.0-rc.1 / rc.2 / rc.3，0.2.2 / 0.2.1 历史版本），fork 额外声明 Linux CLI 0.2.2-rc.5。
-- 测试入口：`test/refusal-retry.test.mjs`、`test/refusal-soft.test.mjs`、`test/refusal-corpus.test.mjs`、`test/refusal-report.test.mjs`、`test/tuning-integrity.test.mjs`；完整测试命令见 `package.json` 的 `npm test`。
+- 宿主兼容以上游 1.8.23 为准（DSH Desktop 0.3.0-rc.1–rc.5，0.2.2 / 0.2.1 历史版本），fork 额外声明 Linux CLI 0.2.2-rc.5。
+- 测试入口：`test/refusal-retry.test.mjs`（含上游 #525 提醒尾缀）、`test/refusal-soft.test.mjs`、`test/refusal-corpus.test.mjs`、`test/refusal-report.test.mjs`、`test/refusal-shapes.test.mjs`、`test/tuning-integrity.test.mjs`；完整测试命令见 `package.json` 的 `npm test`。

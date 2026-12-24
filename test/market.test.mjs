@@ -46,9 +46,9 @@ test("every host the manifest calls compatible is in the verified-anchors list o
   const path = await import("node:path");
   const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   const { QUALIFIED_HOST_VERSIONS, compatibility } = await import("../lib/community.js");
-  // 上游 1.7.34+ / 1.8.10 起，0.3.0-rc.2 / rc.3 由 compatibility() 的 desktopRc / webRc
+  // 上游 1.7.34+ / 1.8.10 起，0.3.0-rc.2+ 的桌面/Web 由 compatibility() 的 desktopRc / webRc
   // 平台白名单单独放行，不在 QUALIFIED_HOST_VERSIONS 里；其余 compatible 声明必须命中白名单。
-  const platformGated = new Set(["0.3.0-rc.2", "0.3.0-rc.3"]);
+  const platformGated = new Set(["0.3.0-rc.2", "0.3.0-rc.3", "0.3.0-rc.4", "0.3.0-rc.5"]);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "purge-market-"));
   try {
     for (const [version, label] of Object.entries(pkg.dsh.compatibility.dshReleases)) {

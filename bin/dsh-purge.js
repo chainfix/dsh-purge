@@ -4,6 +4,7 @@ import { operationErrors } from "../lib/restore-host.mjs";
 import { runtimeIssue } from "../lib/windows-runtime-check.mjs";
 import { manualApplyProfileError } from "../lib/manual-apply-profile.js";
 import * as core from "../lib/core.js";
+import { applySelectedHost, markPatchesApplied } from "../lib/reapply.js";
 import * as rules from "../lib/rules.js";
 
 import { pathToFileURL } from "node:url";
@@ -73,7 +74,8 @@ export async function main(args = process.argv.slice(2), dependencies = {}) {
       return;
     }
     let failed = false;
-    if (!state.ai_base) {
+    const desktop = state.surface === "desktop" && process.platform === "win32";
+    if (!state.ai_base && !desktop) {
       console.log("[ERROR] " + hostCore.missingAiBaseMessage());
       process.exit(1);
     }
@@ -94,7 +96,8 @@ export async function main(args = process.argv.slice(2), dependencies = {}) {
       console.log("[ERROR] 提示词和规则集都是空的，必须先添加提示词");
       process.exit(1);
     }
-    const { hosts, report } = await hostCore.applyPatchesAllHosts(hostCore.ALL_PATCHES, {
+    const selected = desktop ? await applySelectedHost(state) : null;
+    const { hosts, report } = selected?.multi ?? await hostCore.applyPatchesAllHosts(hostCore.ALL_PATCHES, {
       preserveClientBundles: false,
       forApply: true,
     });
@@ -106,9 +109,8 @@ export async function main(args = process.argv.slice(2), dependencies = {}) {
     const summary = hostCore.summarizeApplyReport(report);
     // 不能用赋值：提示词落盘失败已经记在 failed 上，补丁全成功会把它盖掉，
     // 于是最后照样打「全部完成」、退出码 0——自动化据此判断就误判了。
-    failed = failed || summary.failed.length > 0;
-    const flashHost = hosts[0]?.aiBase || state.ai_base;
-    const flash = hostCore.silenceCmdFlash(flashHost);
+    failed = failed || (selected ? !selected.complete : summary.failed.length > 0);    const flashHost = hosts[0]?.aiBase || state.ai_base;
+    const flash = selected?.flash ?? hostCore.silenceCmdFlash(flashHost);
     console.log(`  cmd-flash=${flash.entry} phase-1=${flash.phase1} ok=${flash.ok}`);
     for (const row of flash.liangshenDetails?.files || []) console.log(["  梁神提示词",row.status,row.file,row.error].filter(Boolean).join(" "));
     if (flash.ok === false) failed = true;
@@ -124,8 +126,10 @@ export async function main(args = process.argv.slice(2), dependencies = {}) {
           : seeded.action === "kept_user_custom"
             ? "  - 提示词文件保持现状（用户自改）"
             : `  ⚠ 提示词落盘 ${seeded.action}${seeded.reason ? " / " + seeded.reason : ""}`);
-    if (state.shim_dir) {
-      const r = await hostCore.patchShim(state.shim_dir);
+    if (selected) {
+      for (const error of selected.errors) console.error(error);
+      if (selected.complete && (selected.swap || summary.applied)) markPatchesApplied();
+    } else if (state.shim_dir) {      const r = await hostCore.patchShim(state.shim_dir);
       for (const [fname, st] of Object.entries(r)) {
         if (typeof st === "string" && /^(error:|write_error|failed)/.test(st)) failed = true;
         if (st === "patched") console.log(`  ✓ shim ${fname} 注入 / injected`);
